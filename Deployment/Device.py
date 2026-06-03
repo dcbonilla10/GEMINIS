@@ -4,7 +4,7 @@ class Device:
     OPERATIONAL_STATES = {"off", "sleep", "idle", "active" }
 
     def __init__(self, deviceName, devId, category, energyMin, energyMax, waterFab,
-                 lifespanMin, lifespanMax, remainingLifetime, degradationCoef, weight,
+                 lifespanMin, lifespanMax, degradationCoef, weight,
                  recyclability, provCapNet, data,  provCapStor, provCapMem, provCapCpu,
                  kMem, kCpu, SRmin, SRmax, currentSR, TRmin, TRmax,
                  currentTR, operationalState):
@@ -27,6 +27,9 @@ class Device:
         if SRmin > SRmax:
             raise ValueError("Sample Rate Min cannot be greater than Sample Rate Max")
 
+        if SRmin == SRmax:
+            raise ValueError("Sample Rate Min cannot be equal than Sample Rate Max")
+
         if currentSR > SRmax or currentSR < SRmin:
             raise ValueError("CurrentSR is out of bounds")
 
@@ -35,6 +38,9 @@ class Device:
 
         if TRmin > TRmax:
             raise ValueError("Transmission Rate min cannot be greater than Transmission Rate Max")
+
+        if TRmin == TRmax:
+            raise ValueError("Transmission Rate min cannot be equal than Transmission Rate Max")
 
         if currentTR > TRmax or currentTR < TRmin:
             raise ValueError("CurrentTR is out of bounds")
@@ -51,19 +57,13 @@ class Device:
         if lifespanMin > lifespanMax:
             raise ValueError("Lifespan Min cannot be greater than Lifespan Max")
 
-        if remainingLifetime < 0:
-            raise ValueError("Remaining lifetime cannot be negative")
-
-        if remainingLifetime > lifespanMax:
-            raise ValueError("Remaining lifetime cannot be greater than maximum lifespan")
-
         if degradationCoef <= 0:
             raise ValueError("Degradation coefficient must be positive")
 
         if weight < 0:
             raise ValueError("Weight cannot be negative")
 
-        if  0 > recyclability or recyclability < 1:
+        if  0 > recyclability or recyclability > 1:
             raise ValueError("Recyclability must be between 0 and 1")
 
         if provCapNet < 0 or provCapStor < 0 or provCapMem < 0 or provCapCpu < 0:
@@ -94,7 +94,7 @@ class Device:
         #Lifespan and degradation
         self.lifespanMin = lifespanMin
         self.lifespanMax = lifespanMax
-        self.remainingLifetime = remainingLifetime
+        self.remainingLifetime = lifespanMax
         self.degradationCoef = degradationCoef
 
         #Physic parameters and e-waste
@@ -120,6 +120,87 @@ class Device:
         self.TRmax = TRmax
         self.currentTR = currentTR
         self.operationalState = operationalState
+        if operationalState == "Off":
+            self.currentSR = 0
+            self.currentTR = 0
 
-        self.payload = data*(currentTR / currentSR)
+
+
+    def calculateZ(self, wSR, wTR, wOS):
+
+        if abs((wSR + wTR + wOS) - 1) > 1e-9:
+            raise ValueError("Weights must sum to 1")
+
+        if self.operationalState == "off":
+            return 0
+
+        os_map = {
+            "active": 1.0,
+            "idle": 0.5,
+            "sleep": 0.1,
+            "off": 0.0
+        }
+
+        zOS = os_map[self.operationalState]
+
+        zSR = (self.SRmax - self.currentSR) / (self.SRmax - self.SRmin)
+
+        zTR = (self.TRmax - self.currentTR) / (self.TRmax - self.TRmin)
+
+        return wSR*zSR+wTR*zTR+wOS*zOS
+
+    def calculateEnergy(self, wSR, wTR, wOS):
+        z = self.calculateZ(wSR, wTR, wOS)
+
+        if self.operationalState == "off":
+            return 0
+
+        return self.energyMin+(self.energyMax-self.energyMin)*z
+
+    def calculatePayload(self):
+        if self.currentSR == 0:
+            return 0
+
+        return self.data*(self.currentTR/self.currentSR)
+
+    def updateRemainingLifetime(self, deltaTime, wSR, wTR, wOS):
+        if deltaTime < 0:
+            raise ValueError("Delta time cannot be negative")
+
+        z = self.calculateZ(wSR=wSR,wTR=wTR,wOS=wOS)
+
+        dMax = self.lifespanMax/self.lifespanMin
+
+        degradationFactor = 1+(dMax-1)*(z**self.degradationCoef)
+
+        deltaTimeYears = deltaTime/(365 * 24*3600)
+
+        lifetimeLoss = deltaTimeYears*degradationFactor
+
+        self.remainingLifetime = max(0, self.remainingLifetime - lifetimeLoss)
+
+        return self.remainingLifetime
+
+    def calculateTraffic(self):
+
+        if self.currentTR == 0:
+            return 0
+
+        payload = self.calculatePayload()
+
+        return payload/self.currentTR
+
+    def calculateGeneratedData(self, deltaTime):
+        if deltaTime < 0:
+            raise ValueError("Delta time cannot be negative")
+
+        if self.currentSR == 0:
+            return 0
+
+        return self.data * (deltaTime / self.currentSR)
+
+    def turnOff(self):
+        self.operationalState = "off"
+        self.currentSR = 0
+        self.currentTR = 0
 
