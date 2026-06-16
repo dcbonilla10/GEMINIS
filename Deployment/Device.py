@@ -7,7 +7,7 @@ class Device:
                  lifespanMin, lifespanMax, degradationCoef, weight,
                  recyclability, provCapNet, data,  provCapStor, provCapMem, provCapCpu,
                  kMem, kCpu, SRmin, SRmax, currentSR, TRmin, TRmax,
-                 currentTR, operationalState):
+                 currentTR, operationalState, wSR, wTR, wOS):
         """This class defines the devices of the current deployment"""
 
         if category not in self.CATEGORIES:
@@ -21,35 +21,37 @@ class Device:
         if energyMin > energyMax:
             raise ValueError("Energy Min cannot be greater than Energy Max")
 
-        if SRmin <= 0 or SRmax <= 0:
-            raise ValueError("Sample rate must be positive")
+        if category == "dev":
 
-        if SRmin > SRmax:
-            raise ValueError("Sample Rate Min cannot be greater than Sample Rate Max")
+            if SRmin <= 0 or SRmax <= 0:
+                raise ValueError("Sample rate must be positive")
 
-        if SRmin == SRmax:
-            raise ValueError("Sample Rate Min cannot be equal than Sample Rate Max")
+            if SRmin > SRmax:
+                raise ValueError("Sample Rate Min cannot be greater than Sample Rate Max")
 
-        if currentSR > SRmax or currentSR < SRmin:
-            raise ValueError("CurrentSR is out of bounds")
+            if SRmin == SRmax:
+                raise ValueError("Sample Rate Min cannot be equal than Sample Rate Max")
 
-        if TRmin <= 0 or TRmax <= 0:
-            raise ValueError("Transmission rate must be positive")
+            if currentSR > SRmax or currentSR < SRmin:
+                raise ValueError("CurrentSR is out of bounds")
 
-        if TRmin > TRmax:
-            raise ValueError("Transmission Rate min cannot be greater than Transmission Rate Max")
+            if TRmin <= 0 or TRmax <= 0:
+                raise ValueError("Transmission rate must be positive")
 
-        if TRmin == TRmax:
-            raise ValueError("Transmission Rate min cannot be equal than Transmission Rate Max")
+            if TRmin > TRmax:
+                raise ValueError("Transmission Rate min cannot be greater than Transmission Rate Max")
 
-        if currentTR > TRmax or currentTR < TRmin:
-            raise ValueError("CurrentTR is out of bounds")
+            if TRmin == TRmax:
+                raise ValueError("Transmission Rate min cannot be equal than Transmission Rate Max")
 
-        if currentTR < currentSR:
-            raise ValueError("CurrentTR can not be lower than CurrentSR")
+            if currentTR > TRmax or currentTR < TRmin:
+                raise ValueError("CurrentTR is out of bounds")
 
-        if TRmax < SRmin:
-            raise ValueError("TR must be higher or equal than SR")
+            if currentTR < currentSR:
+                raise ValueError("CurrentTR can not be lower than CurrentSR")
+
+            if TRmax < SRmin:
+                raise ValueError("TR must be higher or equal than SR")
 
         if lifespanMin <= 0 or lifespanMax <= 0:
             raise ValueError("Lifespan values must be positive")
@@ -124,9 +126,12 @@ class Device:
             self.currentSR = 0
             self.currentTR = 0
 
+        self.z = self.getZ(wSR, wTR, wOS)
+        self.energy = self.getEnergy()
+        self.payload = self.getPayload()
 
 
-    def calculateZ(self, wSR, wTR, wOS):
+    def getZ(self, wSR, wTR, wOS):
 
         if abs((wSR + wTR + wOS) - 1) > 1e-9:
             raise ValueError("Weights must sum to 1")
@@ -147,33 +152,32 @@ class Device:
 
         zTR = (self.TRmax - self.currentTR) / (self.TRmax - self.TRmin)
 
-        return wSR*zSR+wTR*zTR+wOS*zOS
+        self.z = wSR*zSR+wTR*zTR+wOS*zOS
+        return self.z
 
-    def calculateEnergy(self, wSR, wTR, wOS):
-        z = self.calculateZ(wSR, wTR, wOS)
-
+    def getEnergy(self):
         if self.operationalState == "off":
             return 0
 
-        return self.energyMin+(self.energyMax-self.energyMin)*z
+        self.energy = self.energyMin+(self.energyMax-self.energyMin)*self.z
+        return self.energy
 
-    def calculatePayload(self):
+    def getPayload(self):
         if self.currentSR == 0:
             return 0
 
-        return self.data*(self.currentTR/self.currentSR)
+        payload = self.data*(self.currentTR/self.currentSR)
+        return payload
 
-    def updateRemainingLifetime(self, deltaTime, wSR, wTR, wOS):
+    def updateRemainingLifetime(self, deltaTime):
         if deltaTime < 0:
             raise ValueError("Delta time cannot be negative")
 
-        z = self.calculateZ(wSR=wSR,wTR=wTR,wOS=wOS)
-
         dMax = self.lifespanMax/self.lifespanMin
 
-        degradationFactor = 1+(dMax-1)*(z**self.degradationCoef)
+        degradationFactor = 1+(dMax-1)*(self.z**self.degradationCoef)
 
-        deltaTimeYears = deltaTime/(365 * 24*3600)
+        deltaTimeYears = deltaTime/(365*24*3600)
 
         lifetimeLoss = deltaTimeYears*degradationFactor
 
@@ -185,16 +189,19 @@ class Device:
 
         if self.currentTR == 0:
             return 0
+        if self.operationalState == "off":
+            return 0
 
-        payload = self.calculatePayload()
-
-        return payload/self.currentTR
+        return self.payload/self.currentTR
 
     def calculateGeneratedData(self, deltaTime):
         if deltaTime < 0:
             raise ValueError("Delta time cannot be negative")
 
         if self.currentSR == 0:
+            return 0
+
+        if self.operationalState == "off":
             return 0
 
         return self.data * (deltaTime / self.currentSR)

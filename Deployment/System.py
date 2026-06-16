@@ -1,8 +1,7 @@
 import math
 class System:
 
-    def __init__(self,emissionFactor,coolingWaterFactor,mu,sigma,WCImin,
-                 WCImax,NECmin,NECmax,PUEmax,GHGmin,GHGmax,EWmin,EWmax,weights,initialUsedStorage=0):
+    def __init__(self,emissionFactor,coolingWaterFactor,mu,sigma,weights,initialUsedStorage=0):
 
         if emissionFactor < 0:
             raise ValueError("Emission factor cannot be negative")
@@ -15,21 +14,6 @@ class System:
 
         if sigma <= 0:
             raise ValueError("sigma must be positive")
-
-        if WCImin >= WCImax:
-            raise ValueError("WCImin must be lower than WCImax")
-
-        if NECmin >= NECmax:
-            raise ValueError("NECmin must be lower than NECmax")
-
-        if PUEmax <= 1:
-            raise ValueError("PUEmax must be greater than 1")
-
-        if GHGmin >= GHGmax:
-            raise ValueError("GHGmin must be lower than GHGmax")
-
-        if EWmin >= EWmax:
-            raise ValueError("EWmin must be lower than EWmax")
 
         if initialUsedStorage < 0:
             raise ValueError("Initial used storage cannot be negative")
@@ -58,31 +42,144 @@ class System:
 
 
         self.modules = {}
-
+        self.sharedDevices = {}
         self.emissionFactor = emissionFactor
         self.coolingWaterFactor = coolingWaterFactor
 
         self.mu = mu
         self.sigma = sigma
 
-        self.WCImin = WCImin
-        self.WCImax = WCImax
+        self.WCImin = None
+        self.WCImax = None
 
-        self.NECmin = NECmin
-        self.NECmax = NECmax
+        self.NECmin = None
+        self.NECmax = None
 
-        self.PUEmax = PUEmax
+        self.PUEmax = None
 
-        self.GHGmin = GHGmin
-        self.GHGmax = GHGmax
+        self.GHGmin = None
+        self.GHGmax = None
 
-        self.EWmin = EWmin
-        self.EWmax = EWmax
+        self.EWmin = None
+        self.EWmax = None
 
         self.weights = weights
 
         self.usedStorage = initialUsedStorage
 
+
+    def calculateMetricBounds(self):
+        bounds = {}
+
+        bounds["NECmin"] = self.calculateNECBound(useMax=False)
+        bounds["NECmax"] = self.calculateNECBound(useMax=True)
+
+        bounds["CEmin"] = self.calculateCEBound(useMax=False)
+        bounds["CEmax"] = self.calculateCEBound(useMax=True)
+
+        if bounds["CEmin"] <= 0:
+            raise ValueError("CEmin must be greater than 0 to calculate PUEmax")
+
+        if bounds["CEmax"] <= 0:
+            raise ValueError("CEmax must be greater than 0 to calculate PUEmin")
+
+        bounds["GHGmin"] = bounds["NECmin"] * self.emissionFactor
+        bounds["GHGmax"] = bounds["NECmax"] * self.emissionFactor
+
+        bounds["PUEmax"] = 1 + (bounds["NECmax"] / bounds["CEmin"])
+
+        bounds["WCImin"] = self.calculateWCIBound(useMax=False)
+        bounds["WCImax"] = self.calculateWCIBound(useMax=True)
+
+        bounds["EWmin"] = self.calculateEWBound(useMax=False)
+        bounds["EWmax"] = self.calculateEWBound(useMax=True)
+
+        return bounds
+
+    def calculateNECBound(self, useMax):
+        total = 0
+
+        for module in self.modules.values():
+            for device, quantity in module.devices.items():
+                if device.category in {"dev", "net"}:
+                    if useMax:
+                        total += quantity * device.energyMax
+                    else:
+                        total += quantity * device.energyMin
+
+        for device, quantity in self.sharedDevices.items():
+            if device.category in {"dev", "net"}:
+                if useMax:
+                    total += quantity * device.energyMax
+                else:
+                    total += quantity * device.energyMin
+
+        return total
+
+    def calculateCEBound(self, useMax):
+        total = 0
+
+        for module in self.modules.values():
+            for device, quantity in module.devices.items():
+                if device.category == "sys":
+                    if useMax:
+                        total += quantity * device.energyMax
+                    else:
+                        total += quantity * device.energyMin
+
+        for device, quantity in self.sharedDevices.items():
+            if device.category == "sys":
+                if useMax:
+                    total += quantity * device.energyMax
+                else:
+                    total += quantity * device.energyMin
+
+        return total
+
+    def calculateWCIBound(self, useMax):
+        fabricationWater = self.calculateFabricationWater()
+
+        if useMax:
+            CE = self.calculateCEBound(useMax=True)
+        else:
+            CE = self.calculateCEBound(useMax=False)
+
+        return fabricationWater + self.coolingWaterFactor * CE
+
+    def calculateEWBound(self, useMax):
+        total = 0
+
+        for module in self.modules.values():
+            for device, quantity in module.devices.items():
+                if useMax:
+                    total += quantity * (device.weight / device.lifespanMin)
+                else:
+                    total += quantity * (device.weight / device.lifespanMax)
+
+        for device, quantity in self.sharedDevices.items():
+            if useMax:
+                total += quantity * (device.weight / device.lifespanMin)
+            else:
+                total += quantity * (device.weight / device.lifespanMax)
+
+        return total
+
+    def updateMetricBounds(self):
+        bounds = self.calculateMetricBounds()
+
+        self.NECmin = bounds["NECmin"]
+        self.NECmax = bounds["NECmax"]
+
+        self.GHGmin = bounds["GHGmin"]
+        self.GHGmax = bounds["GHGmax"]
+
+        self.WCImin = bounds["WCImin"]
+        self.WCImax = bounds["WCImax"]
+
+        self.EWmin = bounds["EWmin"]
+        self.EWmax = bounds["EWmax"]
+
+        self.PUEmax = bounds["PUEmax"]
 
     def addModule(self, module):
 
@@ -90,6 +187,15 @@ class System:
             raise ValueError("Module already exists in the system")
 
         self.modules[module.moduleId] = module
+
+    def addSharedDevice(self, device, quantity):
+        if quantity <= 0:
+            raise ValueError("Shared device quantity must be positive")
+
+        if device in self.sharedDevices:
+            self.sharedDevices[device] += quantity
+        else:
+            self.sharedDevices[device] = quantity
 
     def removeModule(self, moduleId):
 
@@ -103,6 +209,11 @@ class System:
 
         for module in self.modules.values():
             totalNEC += module.calculateModuleNEC(wSR, wTR, wOS)
+
+        for device, quantity in self.sharedDevices.items():
+            if device.category in {"dev", "net"}:
+                totalNEC += quantity * device.calculateEnergy(wSR, wTR, wOS)
+
         return totalNEC
 
     def calculateCE(self, wSR, wTR, wOS):
@@ -111,8 +222,11 @@ class System:
         for module in self.modules.values():
             totalCE += module.calculateModuleCE(wSR, wTR, wOS)
 
-        return totalCE
+        for device, quantity in self.sharedDevices.items():
+            if device.category == "sys":
+                totalCE += quantity * device.calculateEnergy(wSR, wTR, wOS)
 
+        return totalCE
     def calculatePUE(self, wSR, wTR, wOS):
 
         NEC = self.calculateNEC(wSR, wTR, wOS)
@@ -134,6 +248,9 @@ class System:
         for module in self.modules.values():
             totalWater += module.calculateModuleFabricationWater()
 
+        for device, quantity in self.sharedDevices.items():
+            totalWater += quantity * device.waterFab
+
         return totalWater
 
     def calculateCoolingWater(self, wSR, wTR, wOS):
@@ -151,6 +268,12 @@ class System:
         for module in self.modules.values():
             totalEW += module.calculateModuleEW()
 
+        for device, quantity in self.sharedDevices.items():
+            if device.remainingLifetime <= 0:
+                raise ValueError(f"Device {device.deviceName} has zero remaining lifetime")
+
+            totalEW += quantity * (device.weight / device.remainingLifetime)
+
         return totalEW
 
     def calculateEDE(self):
@@ -160,6 +283,10 @@ class System:
         for module in self.modules.values():
             numerator += module.calculateModuleEDEWeightNumerator()
             denominator += module.calculateModuleEDEWeightDenominator()
+
+        for device, quantity in self.sharedDevices.items():
+            numerator += quantity * device.weight * device.recyclability
+            denominator += quantity * device.weight
 
         if denominator <= 0:
             raise ValueError("Total device weight must be greater than 0 to calculate EDE")
@@ -180,6 +307,10 @@ class System:
         for module in self.modules.values():
             totalPCNet += module.calculateProvidedNetworkCapacity()
 
+        for device, quantity in self.sharedDevices.items():
+            if device.category == "net":
+                totalPCNet += quantity * device.provCapNet
+
         return totalPCNet
 
     def calculateICUNet(self):
@@ -197,6 +328,10 @@ class System:
         for module in self.modules.values():
             totalPCStor += module.calculateProvidedStorageCapacity()
 
+        for device, quantity in self.sharedDevices.items():
+            if device.category == "sys":
+                totalPCStor += quantity * device.provStor
+
         return totalPCStor
 
     def calculateGeneratedData(self, deltaTime):
@@ -213,8 +348,19 @@ class System:
     def updateUsedStorage(self, deltaTime):
         generatedData = self.calculateGeneratedData(deltaTime)
 
-        self.usedStorage += generatedData
+        projectedStorage = self.usedStorage + generatedData
+        AC = self.calculateACStorage()
+        if generatedData > AC:
+            raise ValueError(
+                f"Storage capacity exceeded. "
+                f"Current used storage: {self.usedStorage}, "
+                f"Generated data: {generatedData}, "
+                f"Projected storage: {projectedStorage}, "
+                f"Available capacity: {AC}"
+            )
 
+
+        self.usedStorage += generatedData
         return self.usedStorage
 
     def calculateICUStorage(self):
@@ -223,13 +369,33 @@ class System:
         if PCstor <= 0:
             raise ValueError("Provided storage capacity must be greater than 0")
 
+        if PCstor <= self.usedStorage:
+            return 1
+
         return self.usedStorage / PCstor
+
+    def calculateACStorage(self):
+        PC = self.calculateProvidedStorageCapacity()
+
+        if PC <= 0:
+            raise ValueError("Provided storage capacity must be greater than 0")
+
+        if PC <= self.usedStorage:
+            return 0
+
+        return PC-self.usedStorage
+
+
 
     def calculateProvidedMemoryCapacity(self):
         totalPCMem = 0
 
         for module in self.modules.values():
             totalPCMem += module.calculateProvidedMemoryCapacity()
+
+        for device, quantity in self.sharedDevices.items():
+            if device.category == "sys":
+                totalPCMem += quantity * device.provMem
 
         return totalPCMem
 
@@ -239,27 +405,39 @@ class System:
         for module in self.modules.values():
             totalPCCpu += module.calculateProvidedCPUCapacity()
 
+        for device, quantity in self.sharedDevices.items():
+            if device.category == "sys":
+                totalPCCpu += quantity * device.provCpu
+
         return totalPCCpu
 
     def calculateMemoryUsage(self):
         TT = self.calculateTotalTraffic()
         totalMemUsage = 0
-        #Falta el coef a
+
         for module in self.modules.values():
             for device, quantity in module.devices.items():
                 if device.category in {"net", "sys"}:
                     totalMemUsage += quantity * TT * device.kMem
+
+        for device, quantity in self.sharedDevices.items():
+            if device.category in {"net", "sys"}:
+                totalMemUsage += quantity * TT * device.kMem
 
         return totalMemUsage
 
     def calculateCPUUsage(self):
         TT = self.calculateTotalTraffic()
         totalCPUUsage = 0
-        # Falta el coef a
+
         for module in self.modules.values():
             for device, quantity in module.devices.items():
                 if device.category in {"net", "sys"}:
                     totalCPUUsage += quantity * TT * device.kCpu
+
+        for device, quantity in self.sharedDevices.items():
+            if device.category in {"net", "sys"}:
+                totalCPUUsage += quantity * TT * device.kCpu
 
         return totalCPUUsage
 
@@ -296,6 +474,9 @@ class System:
         return math.exp(-((ICU - self.mu) ** 2) / (2 * (self.sigma ** 2)))
 
     def calculateNormalizedState(self, wSR, wTR, wOS):
+
+        self.validateMetricBounds()
+
         WCI = self.calculateWCI(wSR, wTR, wOS)
         NEC = self.calculateNEC(wSR, wTR, wOS)
         PUE = self.calculatePUE(wSR, wTR, wOS)
@@ -323,6 +504,16 @@ class System:
 
         return state
 
+    def validateMetricBounds(self):
+        if any(value is None for value in [
+            self.WCImin, self.WCImax,
+            self.NECmin, self.NECmax,
+            self.PUEmax,
+            self.GHGmin, self.GHGmax,
+            self.EWmin, self.EWmax
+        ]):
+            raise ValueError("Metric bounds are not initialized. Call updateMetricBounds() first.")
+
     def calculateGSI(self, wSR, wTR, wOS):
         state = self.calculateNormalizedState(wSR, wTR, wOS)
 
@@ -342,17 +533,39 @@ class System:
         for module in self.modules.values():
             module.updateModuleRemainingLifetime(deltaTime, wSR, wTR, wOS)
 
+        for device in self.sharedDevices.keys():
+            device.updateRemainingLifetime(deltaTime, wSR, wTR, wOS)
+
         state = self.calculateNormalizedState(wSR, wTR, wOS)
         GSI = self.calculateGSI(wSR, wTR, wOS)
 
         return state, GSI
 
     def printSummary(self):
-        """
-        Prints a simple summary of the system.
-        """
 
-        print("Modules:")
+        print("Nec min")
+        print(self.NECmin)
+        print("Nec max")
+        print(self.NECmax)
 
-        for module in self.modules.values():
-            print(f"  - {module.moduleName} ({module.moduleId})")
+        print("GHG min")
+        print(self.GHGmin)
+        print("GHG max")
+        print(self.GHGmax)
+
+        print("WCI min")
+        print(self.WCImin)
+        print("WCI max")
+        print(self.WCImax)
+
+        print("EW min")
+        print(self.EWmin)
+        print("EW max")
+        print(self.EWmax)
+
+        print("PUE max")
+        print(self.PUEmax)
+        #print("Modules:")
+
+        #for module in self.modules.values():
+        #    print(f"  - {module.moduleName} ({module.moduleId})")

@@ -1,6 +1,8 @@
 from Deployment.Device import Device
-from Deployment.Module import Module
+from Deployment.Module_Old import Module
 from Deployment.System import System
+import matplotlib.pyplot as plt
+
 
 
 def main():
@@ -8,9 +10,9 @@ def main():
     # 1. Create devices
     # ==========================================================
 
-    co2_sensor = Device(
-        deviceName="CO2 Sensor",
-        devId="SCD30",
+    sensorA = Device(
+        deviceName="Sensor A",
+        devId="A",
         category="dev",
 
         energyMin=0.05,
@@ -18,12 +20,12 @@ def main():
 
         waterFab=0.001,
 
-        lifespanMin=2,
-        lifespanMax=5,
+        lifespanMin=5,
+        lifespanMax=15,
         degradationCoef=2,
 
         weight=3.4,
-        recyclability=0.6,
+        recyclability=0.35,
 
         provCapNet=0,
         data=32,
@@ -39,16 +41,16 @@ def main():
         SRmax=600,
         currentSR=10,
 
-        TRmin=10,
+        TRmin=2,
         TRmax=1800,
         currentTR=60,
 
         operationalState="active"
     )
 
-    temp_sensor = Device(
-        deviceName="Temperature Sensor",
-        devId="DHT22",
+    sensorB = Device(
+        deviceName="Sensor B",
+        devId="B",
         category="dev",
 
         energyMin=0.01,
@@ -61,7 +63,7 @@ def main():
         degradationCoef=2,
 
         weight=2.5,
-        recyclability=0.5,
+        recyclability=0.4,
 
         provCapNet=0,
         data=16,
@@ -73,20 +75,20 @@ def main():
         kMem=0,
         kCpu=0,
 
-        SRmin=5,
+        SRmin=1,
         SRmax=900,
-        currentSR=30,
+        currentSR=60,
 
-        TRmin=30,
+        TRmin=1,
         TRmax=1800,
-        currentTR=300,
+        currentTR=120,
 
         operationalState="active"
     )
 
     access_point = Device(
         deviceName="Access Point",
-        devId="AP-001",
+        devId="AP1",
         category="net",
 
         energyMin=5,
@@ -99,20 +101,18 @@ def main():
         degradationCoef=2,
 
         weight=1450,
-        recyclability=0.5,
+        recyclability=0.35,
 
-        provCapNet=100_000_000,   # bytes/s, chosen model unit
+        provCapNet=1_000,   # bytes/s, chosen model unit
         data=0,
 
         provCapStor=0,
-        provCapMem=512_000_000,   # usable memory if needed
+        provCapMem=512_000,   # usable memory if needed
         provCapCpu=2.0,
 
-        kMem=0.00001,
-        kCpu=0.00002,
+        kMem=0.40,
+        kCpu=0.01,
 
-        # Fixed-like values. If your Device class still forbids SRmin == SRmax,
-        # use 10 and 11 instead.
         SRmin=10,
         SRmax=11,
         currentSR=10,
@@ -126,7 +126,7 @@ def main():
 
     server = Device(
         deviceName="Server",
-        devId="SERVER-001",
+        devId="SERVER1",
         category="sys",
 
         energyMin=80,
@@ -144,12 +144,12 @@ def main():
         provCapNet=0,
         data=0,
 
-        provCapStor=1_000_000_000_000,   # bytes
-        provCapMem=16_000_000_000,       # usable bytes
+        provCapStor=1_000_000_000,   # bytes
+        provCapMem=1000,       # usable bytes
         provCapCpu=12.8,                 # core GHz
 
-        kMem=0.00002,
-        kCpu=0.00005,
+        kMem=0.4,
+        kCpu=0.01,
 
         SRmin=10,
         SRmax=11,
@@ -166,23 +166,21 @@ def main():
     # 2. Create modules
     # ==========================================================
 
-    co2_module = Module(
-        moduleName="CO2 Monitoring Module",
-        moduleId="M-CO2"
+    moduleA = Module(
+        moduleName="Module A",
+        moduleId="MA"
     )
 
-    co2_module.addDevice(co2_sensor, quantity=5)
-    co2_module.addDevice(access_point, quantity=1)
-    co2_module.addDevice(server, quantity=1)
+    moduleA.addDevice(sensorA, quantity=150)
 
-    temp_module = Module(
-        moduleName="Temperature Monitoring Module",
-        moduleId="M-TEMP"
+
+    moduleB = Module(
+        moduleName="Module B",
+        moduleId="MB"
     )
 
-    temp_module.addDevice(temp_sensor, quantity=10)
-    temp_module.addDevice(access_point, quantity=1)
-    temp_module.addDevice(server, quantity=1)
+    moduleB.addDevice(sensorB, quantity=300)
+
 
     # ==========================================================
     # 3. Create system
@@ -210,7 +208,7 @@ def main():
         sigma=0.17,
 
         WCImin=0,
-        WCImax=20,
+        WCImax=200,
 
         NECmin=0,
         NECmax=500,
@@ -228,16 +226,19 @@ def main():
         initialUsedStorage=100_000_000  # 100 MB already used
     )
 
-    geminis_system.addModule(co2_module)
-    geminis_system.addModule(temp_module)
+    geminis_system.addModule(moduleA)
+    geminis_system.addModule(moduleB)
+    geminis_system.addSharedDevice(access_point,quantity=1)
+    geminis_system.addSharedDevice(server,quantity=1)
+    geminis_system.updateMetricBounds()
 
     # ==========================================================
     # 4. General parameters
     # ==========================================================
 
-    wSR = 1 / 3
-    wTR = 1 / 3
-    wOS = 1 / 3
+    wSR = 1/3
+    wTR = 1/3
+    wOS = 1/3
 
     deltaTime = 3600  # 1 hour in seconds
 
@@ -338,14 +339,14 @@ def main():
     print("=== SYSTEM STEP TEST ===")
 
     print("Storage before step:", geminis_system.usedStorage)
-    print("CO2 sensor lifetime before:", co2_sensor.remainingLifetime)
-    print("Temp sensor lifetime before:", temp_sensor.remainingLifetime)
+    print("sensorA lifetime before:", sensorA.remainingLifetime)
+    print("sensorB lifetime before:", sensorB.remainingLifetime)
 
     new_state, new_gsi = geminis_system.step(deltaTime, wSR, wTR, wOS)
 
-    print("Storage after 1 hour:", geminis_system.usedStorage)
-    print("CO2 sensor lifetime after:", co2_sensor.remainingLifetime)
-    print("Temp sensor lifetime after:", temp_sensor.remainingLifetime)
+    print("Storage after step:", geminis_system.usedStorage)
+    print("sensorA lifetime after:", sensorA.remainingLifetime)
+    print("sensorB lifetime after:", sensorB.remainingLifetime)
     print()
 
     print("New normalized state:")
@@ -355,18 +356,30 @@ def main():
     print("New GSI:", new_gsi)
     print()
 
-    # ==========================================================
-    # 10. Test removing module
-    # ==========================================================
+    print("===hours simulation===")
 
-    print("=== REMOVE MODULE TEST ===")
-    geminis_system.removeModule("M-TEMP")
-    geminis_system.printSummary()
+    hours = []
+    gsi_values = []
+    storage_values = []
 
-    print()
-    print("GSI after removing temp module:")
-    print(geminis_system.calculateGSI(wSR, wTR, wOS))
+    i = 1
+    while geminis_system.calculateACStorage() > 0:
 
+        new_state, new_gsi = geminis_system.step(deltaTime, wSR, wTR, wOS)
+        current_storage = geminis_system.calculateACStorage()
+        hours.append(i)
+        gsi_values.append(new_gsi)
+        storage_values.append(current_storage)
+        i = i + 1
+
+    plt.figure(figsize=(10, 5))
+    plt.plot(hours, gsi_values)
+    plt.xlabel("Time (hours)")
+    plt.ylabel("GSI")
+    plt.title(f"GSI evolution over {i} hours")
+    plt.grid(True)
+    plt.ylim(0, 1)
+    plt.show()
 
 if __name__ == "__main__":
     main()
