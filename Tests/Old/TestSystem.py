@@ -1,6 +1,6 @@
-from Deployment.Device import Device
-from Deployment.Module_Old import Module
-from Deployment.System import System
+from Old.Device import Device
+from Old.Module_Old import Module
+from Old.System_old import System
 import matplotlib.pyplot as plt
 
 
@@ -103,11 +103,11 @@ def main():
         weight=1450,
         recyclability=0.35,
 
-        provCapNet=1_000,  # bytes/s, chosen model unit
+        provCapNet=1_000,   # bytes/s, chosen model unit
         data=0,
 
         provCapStor=0,
-        provCapMem=512_000,  # usable memory if needed
+        provCapMem=512_000,   # usable memory if needed
         provCapCpu=2.0,
 
         kMem=0.40,
@@ -144,9 +144,9 @@ def main():
         provCapNet=0,
         data=0,
 
-        provCapStor=1_000_000_000,  # bytes
-        provCapMem=1000,  # usable bytes
-        provCapCpu=12.8,  # core GHz
+        provCapStor=1_000_000_000,   # bytes
+        provCapMem=1000,       # usable bytes
+        provCapCpu=12.8,                 # core GHz
 
         kMem=0.4,
         kCpu=0.01,
@@ -173,12 +173,14 @@ def main():
 
     moduleA.addDevice(sensorA, quantity=150)
 
+
     moduleB = Module(
         moduleName="Module B",
         moduleId="MB"
     )
 
     moduleB.addDevice(sensorB, quantity=300)
+
 
     # ==========================================================
     # 3. Create system
@@ -205,6 +207,20 @@ def main():
         mu=0.6,
         sigma=0.17,
 
+        WCImin=0,
+        WCImax=200,
+
+        NECmin=0,
+        NECmax=500,
+
+        PUEmax=5,
+
+        GHGmin=0,
+        GHGmax=100,
+
+        EWmin=0,
+        EWmax=5000,
+
         weights=weights,
 
         initialUsedStorage=100_000_000  # 100 MB already used
@@ -215,7 +231,6 @@ def main():
     geminis_system.addSharedDevice(access_point,quantity=1)
     geminis_system.addSharedDevice(server,quantity=1)
     geminis_system.updateMetricBounds()
-
 
     # ==========================================================
     # 4. General parameters
@@ -325,13 +340,13 @@ def main():
 
     print("Storage before step:", geminis_system.usedStorage)
     print("sensorA lifetime before:", sensorA.remainingLifetime)
-    #print("sensorB lifetime before:", sensorB.remainingLifetime)
+    print("sensorB lifetime before:", sensorB.remainingLifetime)
 
     new_state, new_gsi = geminis_system.step(deltaTime, wSR, wTR, wOS)
 
     print("Storage after step:", geminis_system.usedStorage)
     print("sensorA lifetime after:", sensorA.remainingLifetime)
-    #print("sensorB lifetime after:", sensorB.remainingLifetime)
+    print("sensorB lifetime after:", sensorB.remainingLifetime)
     print()
 
     print("New normalized state:")
@@ -345,45 +360,25 @@ def main():
 
     hours = []
     gsi_values = []
+    storage_values = []
 
-    wci_values = []
-    nec_values = []
-    pue_values = []
-    ghg_values = []
-    ew_values = []
-    ede_values = []
-    icu_cpu_values = []
-    icu_mem_values = []
-    icu_stor_values = []
-    icu_net_values = []
+    i = 1
+    while geminis_system.calculateACStorage() > 0:
 
-    for i in range(250):
         new_state, new_gsi = geminis_system.step(deltaTime, wSR, wTR, wOS)
-
-        hours.append(i + 1)
+        current_storage = geminis_system.calculateACStorage()
+        hours.append(i)
         gsi_values.append(new_gsi)
-
-        wci_values.append(new_state["WCI"])
-        nec_values.append(new_state["NEC"])
-        pue_values.append(new_state["PUE"])
-        ghg_values.append(new_state["GHG"])
-        ew_values.append(new_state["EW"])
-        ede_values.append(new_state["EDE"])
-        icu_cpu_values.append(new_state["ICU_cpu"])
-        icu_mem_values.append(new_state["ICU_mem"])
-        icu_stor_values.append(new_state["ICU_stor"])
-        icu_net_values.append(new_state["ICU_net"])
+        storage_values.append(current_storage)
+        i = i + 1
 
     plt.figure(figsize=(10, 5))
-    plt.plot(hours, gsi_values, label="GSI")
-    plt.plot(hours, icu_stor_values, label="ICU_stor'")
-    plt.plot(hours, ew_values, label="EW'")
+    plt.plot(hours, gsi_values)
     plt.xlabel("Time (hours)")
-    plt.ylabel("Normalized value")
-    plt.title("GSI components over time")
-    plt.ylim(0, 1)
-    plt.legend()
+    plt.ylabel("GSI")
+    plt.title(f"GSI evolution over {i} hours")
     plt.grid(True)
+    plt.ylim(0, 1)
     plt.show()
 
 if __name__ == "__main__":

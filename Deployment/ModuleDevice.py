@@ -149,20 +149,18 @@ class ModuleDevice:
             return zOS
 
 
-    def getEnergy(self, wSR, wTR, wOS):
+    def getEnergy(self, wSR, wTR, wOS, deltaTime):
 
         if self.operationalState == "off":
             return 0
 
         z = self.getZ(wSR, wTR, wOS)
 
-        return (
-            self.deviceType.energyMin
-            +(self.deviceType.energyMax-self.deviceType.energyMin)*z
-        )
+        totalW = self.deviceType.energyMin+(self.deviceType.energyMax-self.deviceType.energyMin)*z
+        return totalW*(deltaTime/3600)
 
-    def getTotalEnergy(self, wSR, wTR, wOS):
-        return self.quantity * self.getEnergy(wSR, wTR, wOS)
+    def getTotalEnergy(self, wSR, wTR, wOS, deltaTime):
+        return self.quantity * self.getEnergy(wSR, wTR, wOS, deltaTime)
 
     def getPayloadPerDevice(self):
 
@@ -191,7 +189,7 @@ class ModuleDevice:
         if self.currentTR <= 0:
             return 0
 
-        return self.getPayloadPerDevice() / self.currentTR
+        return (self.getPayloadPerDevice() / self.currentTR)
 
     def calculateTotalTraffic(self):
         return self.quantity * self.calculateTrafficPerDevice()
@@ -214,96 +212,96 @@ class ModuleDevice:
     def calculateTotalGeneratedData(self, deltaTime):
         return self.quantity * self.calculateGeneratedDataPerDevice(deltaTime)
 
-    def calculatePeakTrafficPerDevice(self, transmissionWindow):
-        if transmissionWindow <= 0:
-            raise ValueError("Transmission window must be positive")
+    # def calculatePeakTrafficPerDevice(self, transmissionWindow):
+    #     if transmissionWindow <= 0:
+    #         raise ValueError("Transmission window must be positive")
+    #
+    #     if self.deviceType.category != "dev":
+    #         return 0
+    #
+    #     if self.operationalState == "off":
+    #         return 0
+    #
+    #     return self.getPayloadPerDevice() / transmissionWindow
+    #
+    # def calculateTotalPeakTraffic(self, transmissionWindow, simultaneityFactor=1.0):
+    #     if simultaneityFactor < 0 or simultaneityFactor > 1:
+    #         raise ValueError("Simultaneity factor must be between 0 and 1")
+    #
+    #     return (
+    #         self.quantity
+    #         * simultaneityFactor
+    #         * self.calculatePeakTrafficPerDevice(transmissionWindow)
+    #     )
 
-        if self.deviceType.category != "dev":
-            return 0
+    # def getCapacityFactor(self, resource):
+    #     if resource not in {"net", "cpu", "mem", "stor"}:
+    #         raise ValueError("Invalid resource")
+    #
+    #     capacityFactor = {
+    #         "active": {
+    #             "net": 1.0,
+    #             "cpu": 1.0,
+    #             "mem": 1.0,
+    #             "stor": 1.0
+    #         },
+    #         "idle": {
+    #             "net": 0.5,
+    #             "cpu": 0.5,
+    #             "mem": 0.7,
+    #             "stor": 1.0
+    #         },
+    #         "sleep": {
+    #             "net": 0.1,
+    #             "cpu": 0.1,
+    #             "mem": 0.2,
+    #             "stor": 0.0
+    #         },
+    #         "off": {
+    #             "net": 0.0,
+    #             "cpu": 0.0,
+    #             "mem": 0.0,
+    #             "stor": 0.0
+    #         }
+    #     }
+    #
+    #     return capacityFactor[self.operationalState][resource]
 
-        if self.operationalState == "off":
-            return 0
-
-        return self.getPayloadPerDevice() / transmissionWindow
-
-    def calculateTotalPeakTraffic(self, transmissionWindow, simultaneityFactor=1.0):
-        if simultaneityFactor < 0 or simultaneityFactor > 1:
-            raise ValueError("Simultaneity factor must be between 0 and 1")
-
-        return (
-            self.quantity
-            * simultaneityFactor
-            * self.calculatePeakTrafficPerDevice(transmissionWindow)
-        )
-
-    def getCapacityFactor(self, resource):
-        if resource not in {"net", "cpu", "mem", "stor"}:
-            raise ValueError("Invalid resource")
-
-        capacityFactor = {
-            "active": {
-                "net": 1.0,
-                "cpu": 1.0,
-                "mem": 1.0,
-                "stor": 1.0
-            },
-            "idle": {
-                "net": 0.5,
-                "cpu": 0.5,
-                "mem": 0.7,
-                "stor": 1.0
-            },
-            "sleep": {
-                "net": 0.1,
-                "cpu": 0.1,
-                "mem": 0.2,
-                "stor": 0.0
-            },
-            "off": {
-                "net": 0.0,
-                "cpu": 0.0,
-                "mem": 0.0,
-                "stor": 0.0
-            }
-        }
-
-        return capacityFactor[self.operationalState][resource]
-
-    def calculateProvidedNetworkCapacity(self):
+    def NetPC(self):
         return (
             self.quantity
             * self.deviceType.provCapNet
-            * self.getCapacityFactor("net")
+           # * self.getCapacityFactor("net")
         )
 
-    def calculateProvidedStorageCapacity(self):
+    def StoPC(self):
         return (
             self.quantity
             * self.deviceType.provCapStor
-            * self.getCapacityFactor("stor")
+         #   * self.getCapacityFactor("stor")
         )
 
-    def calculateProvidedMemoryCapacity(self):
+    def MemPC(self):
         return (
             self.quantity
             * self.deviceType.provCapMem
-            * self.getCapacityFactor("mem")
+        #    * self.getCapacityFactor("mem")
         )
 
-    def calculateProvidedCPUCapacity(self):
+    def CpuPC(self):
         return (
             self.quantity
             * self.deviceType.provCapCpu
-            * self.getCapacityFactor("cpu")
+         #   * self.getCapacityFactor("cpu")
         )
 
-    def calculateMemoryUsage(self, totalTraffic, bufferTime=1):
+    def MemUC(self, totalTraffic):#, bufferTime=1):
 
         if totalTraffic < 0:
             raise ValueError("Total traffic cannot be negative")
 
-        if bufferTime < 0:
-            raise ValueError("Buffer time cannot be negative")
+        # if bufferTime < 0:
+        #     raise ValueError("Buffer time cannot be negative")
 
         if self.operationalState == "off":
             return 0
@@ -314,11 +312,12 @@ class ModuleDevice:
         return (
             self.quantity
             * totalTraffic
-            * bufferTime
             * self.deviceType.kMem
+         #   * bufferTime
+
         )
 
-    def calculateCPUUsage(self, totalTraffic):
+    def CpuUC(self, totalTraffic):
 
         if totalTraffic < 0:
             raise ValueError("Total traffic cannot be negative")
@@ -341,6 +340,7 @@ class ModuleDevice:
             raise ValueError("Delta time cannot be negative")
 
         if self.remainingLifetime <= 0:
+            self.remainingLifetime = self.deviceType.lifespanMax
             return 0
 
         dMax = self.deviceType.lifespanMax / self.deviceType.lifespanMin
@@ -357,23 +357,22 @@ class ModuleDevice:
 
         return self.remainingLifetime
 
-    def calculateEW(self):
+    def EW(self):
 
         if self.remainingLifetime <= 0:
-            raise ValueError(
-                "Remaining lifetime is zero. Device replacement is required."
-            )
+            print("Remaining lifetime is zero. Replacing device.")
+            self.remainingLifetime = self.deviceType.lifespanMax
 
         return self.quantity * (self.deviceType.weight / self.remainingLifetime)
 
-    def calculateEDEWeightNumerator(self):
+    def EDENum(self):
         return (
             self.quantity
             * self.deviceType.weight
             * self.deviceType.recyclability
         )
 
-    def calculateEDEWeightDenominator(self):
+    def EDEDen(self):
 
         return self.quantity * self.deviceType.weight
 

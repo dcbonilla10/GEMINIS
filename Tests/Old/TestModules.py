@@ -1,5 +1,5 @@
-from Deployment.Device import *
-from Deployment.Module_Old import *
+from Old.Device import *
+from Old.Module_Old import *
 
 
 def main():

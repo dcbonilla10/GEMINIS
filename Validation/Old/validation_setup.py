@@ -1,7 +1,6 @@
-from Deployment.Device import Device
-from Deployment.Module_Old import Module
-from Deployment.System import System
-
+from Old.Device import Device
+from Old.Module_Old import Module
+from Old.System_old import System
 
 def create_test_system():
     # =========================

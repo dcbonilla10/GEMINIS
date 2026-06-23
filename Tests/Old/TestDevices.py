@@ -1,4 +1,4 @@
-from Deployment.Device import *
+from Old.Device import *
 
 def main():
     sensor = Device(
