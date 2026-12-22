@@ -73,14 +73,6 @@ The main implementation is organized around the following components:
 
 Exact script entry points and optional dependencies vary by experiment.
 
-## Interpretation and limitations
-
-GEMINIS estimates sustainability indicators through configurable models, including approximations for device energy use, lifetime degradation, fabrication-water allocation, and resource demand. Controller results are conditional on these assumptions. In particular:
-
-- QoS is represented through module demand requirements and modeled service levels.
-- Metric normalization and GSI weights encode evaluation preferences and influence controller decisions.
-- Simulation results and computational costs depend on scenario size, action-space design, and the selected search or learning method.
-
 ## Research context
 
 This code supports the doctoral research on **GEMINIS: Green Evaluation Methodology for IoT and Network Infrastructure Sustainability**, including the simulation and evaluation of sustainability-aware operation in heterogeneous IoT infrastructures. The corresponding thesis describes the framework's mathematical formulation, assumptions, scenarios, experimental protocol, and results.
