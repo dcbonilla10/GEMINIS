@@ -1,0 +1,23 @@
+{
+  "observations": 1217,
+  "first_hour": 0,
+  "last_end_hour": 1217,
+  "baseline_mean_GSI": 0.5076355326879634,
+  "relative_weight_changes": [
+    -0.5,
+    -0.25,
+    0.0,
+    0.25,
+    0.5
+  ],
+  "redistribution": "Other weights rescaled proportionally; all weights sum to one",
+  "joint_samples": 2000,
+  "joint_seed": 2026,
+  "dirichlet_total_concentration": 100.0,
+  "joint_mean_GSI_quantiles_05_50_95": [
+    0.4467361865574612,
+    0.5068138767550352,
+    0.5662239356625985
+  ],
+  "interpretation": "Conditional sensitivity of assessment on one uncontrolled trajectory; not controller robustness, ranking stability, or a statistical confidence interval"
+}

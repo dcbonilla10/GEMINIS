@@ -1,0 +1,2 @@
+completed_intervals,total_candidates_evaluated,global_actions_applied,module_actions_applied,changed_module_profiles_after_first_action,total_decision_time_s,mean_decision_ms,max_decision_ms,total_execution_s,termination_reason
+851,360325,851,3404,353,331.95242740097456,390.0733576979724,3080.8201000327244,332.73681099992245,Configured horizon completed

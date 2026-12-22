@@ -1,9 +1,10 @@
+import math
 class ModuleDevice:
 
     OPERATIONAL_STATES = {"off", "sleep", "idle", "active"}
 
     def __init__(self, deviceType, moduleId, quantity,
-                 currentSR, currentTR, operationalState):
+                 currentSR, currentTR, operationalState, moduleDeviceId, trafficShare=1.0):
 
         if quantity <= 0:
             raise ValueError("Quantity must be greater than 0")
@@ -11,6 +12,7 @@ class ModuleDevice:
         if operationalState not in self.OPERATIONAL_STATES:
             raise ValueError("Invalid operational state")
 
+        self.moduleDeviceId = moduleDeviceId
         self.deviceType = deviceType
         self.moduleId = moduleId
         self.quantity = quantity
@@ -19,39 +21,24 @@ class ModuleDevice:
 
         if self.deviceType.category == "dev":
             self.validateSR(currentSR)
+            self.currentSR = currentSR
             self.validateTR(currentTR)
 
             if currentTR < currentSR:
                 raise ValueError("CurrentTR cannot be lower than CurrentSR")
 
-            self.currentSR = currentSR
             self.currentTR = currentTR
 
         else:
-            # net and sys devices do not sample or transmit as sensors.
-            # Their operational behavior is mainly defined by OS.
             self.currentSR = 0
             self.currentTR = 0
 
-    def validateSR(self, currentSR):
-        if self.deviceType.category != "dev":
-            return
+        if trafficShare < 0 or trafficShare > 1:
+            raise ValueError(
+                "trafficShare must be between 0 and 1."
+            )
 
-        if currentSR <= 0:
-            raise ValueError("CurrentSR must be positive")
-
-        if currentSR < self.deviceType.SRmin or currentSR > self.deviceType.SRmax:
-            raise ValueError("CurrentSR is out of bounds")
-
-    def validateTR(self, currentTR):
-        if self.deviceType.category != "dev":
-            return
-
-        if currentTR <= 0:
-            raise ValueError("CurrentTR must be positive")
-
-        if currentTR < self.deviceType.TRmin or currentTR > self.deviceType.TRmax:
-            raise ValueError("CurrentTR is out of bounds")
+        self.trafficShare = trafficShare
 
     def validateWeights(self, wSR, wTR, wOS):
         if abs((wSR + wTR + wOS) - 1) > 1e-9:
@@ -60,60 +47,6 @@ class ModuleDevice:
         if wSR < 0 or wTR < 0 or wOS < 0:
             raise ValueError("Weights cannot be negative")
 
-    def setOperationalState(self, operationalState):
-        if operationalState not in self.OPERATIONAL_STATES:
-            raise ValueError("Invalid operational state")
-
-        self.operationalState = operationalState
-
-    def setSR(self, SR):
-        if self.deviceType.category != "dev":
-            raise ValueError("Only dev devices have sampling rate")
-
-        self.validateSR(SR)
-
-        if self.currentTR != 0 and self.currentTR < SR:
-            raise ValueError("CurrentTR cannot be lower than CurrentSR")
-
-        self.currentSR = SR
-
-    def setTR(self, TR):
-        if self.deviceType.category != "dev":
-            raise ValueError("Only dev devices have transmission rate")
-
-        self.validateTR(TR)
-
-        if self.currentSR != 0 and TR < self.currentSR:
-            raise ValueError("CurrentTR cannot be lower than CurrentSR")
-
-        self.currentTR = TR
-
-    def setControl(self, SR, TR, operationalState):
-
-        if self.deviceType.category == "dev":
-
-            self.validateSR(SR)
-            self.validateTR(TR)
-
-            if TR < SR:
-                raise ValueError("CurrentTR cannot be lower than CurrentSR")
-
-            self.currentSR = SR
-            self.currentTR = TR
-
-        else:
-            if SR != 0 or TR != 0:
-                raise ValueError("Only dev devices can receive SR/TR controls")
-
-        if operationalState not in self.OPERATIONAL_STATES:
-            raise ValueError("Invalid operational state")
-
-        self.operationalState = operationalState
-
-    def turnOff(self):
-        self.operationalState = "off"
-        self.currentSR = 0
-        self.currentTR = 0
 
     def getZ(self, wSR, wTR, wOS):
 
@@ -133,34 +66,44 @@ class ModuleDevice:
 
         if self.deviceType.category == "dev":
 
-            zSR = (
-                (self.deviceType.SRmax - self.currentSR)
-                / (self.deviceType.SRmax - self.deviceType.SRmin)
-            )
-
-            zTR = (
-                (self.deviceType.TRmax - self.currentTR)
-                / (self.deviceType.TRmax - self.deviceType.TRmin)
-            )
-
+            zSR = (self.deviceType.SRmax - self.currentSR)/(self.deviceType.SRmax - self.deviceType.SRmin)
+            zTR = (self.deviceType.TRmax - self.currentTR)/(self.deviceType.TRmax - self.deviceType.TRmin)
             return wSR*zSR+wTR*zTR+wOS*zOS
 
         else:
             return zOS
 
-
-    def getEnergy(self, wSR, wTR, wOS, deltaTime):
+    def getEnergy(self, wSR, wTR, wOS, deltaTime, energyMultipliers=None):
 
         if self.operationalState == "off":
             return 0
 
         z = self.getZ(wSR, wTR, wOS)
-
         totalW = self.deviceType.energyMin+(self.deviceType.energyMax-self.deviceType.energyMin)*z
-        return totalW*(deltaTime/3600)
+        energyMultiplier = 1.0
 
-    def getTotalEnergy(self, wSR, wTR, wOS, deltaTime):
-        return self.quantity * self.getEnergy(wSR, wTR, wOS, deltaTime)
+        if energyMultipliers is not None:
+            deviceTypeName = self.deviceType.deviceName
+            if deviceTypeName not in energyMultipliers:
+                raise ValueError(
+                    f"No energy disturbance was provided "
+                    f"for DeviceType '{deviceTypeName}'"
+                )
+
+            energyMultiplier = energyMultipliers[deviceTypeName]
+
+            if energyMultiplier < 0:
+                raise ValueError(
+                    f"Energy multiplier for "
+                    f"'{deviceTypeName}' cannot be negative"
+                )
+
+        power=totalW*energyMultiplier
+
+        return power*(deltaTime/3600)
+
+    def getTotalEnergy(self, wSR, wTR, wOS, deltaTime, energyMultipliers=None):
+        return self.quantity * self.getEnergy(wSR, wTR, wOS, deltaTime, energyMultipliers)
 
     def getPayloadPerDevice(self):
 
@@ -189,7 +132,7 @@ class ModuleDevice:
         if self.currentTR <= 0:
             return 0
 
-        return (self.getPayloadPerDevice() / self.currentTR)
+        return self.getPayloadPerDevice() / self.currentTR
 
     def calculateTotalTraffic(self):
         return self.quantity * self.calculateTrafficPerDevice()
@@ -212,96 +155,28 @@ class ModuleDevice:
     def calculateTotalGeneratedData(self, deltaTime):
         return self.quantity * self.calculateGeneratedDataPerDevice(deltaTime)
 
-    # def calculatePeakTrafficPerDevice(self, transmissionWindow):
-    #     if transmissionWindow <= 0:
-    #         raise ValueError("Transmission window must be positive")
-    #
-    #     if self.deviceType.category != "dev":
-    #         return 0
-    #
-    #     if self.operationalState == "off":
-    #         return 0
-    #
-    #     return self.getPayloadPerDevice() / transmissionWindow
-    #
-    # def calculateTotalPeakTraffic(self, transmissionWindow, simultaneityFactor=1.0):
-    #     if simultaneityFactor < 0 or simultaneityFactor > 1:
-    #         raise ValueError("Simultaneity factor must be between 0 and 1")
-    #
-    #     return (
-    #         self.quantity
-    #         * simultaneityFactor
-    #         * self.calculatePeakTrafficPerDevice(transmissionWindow)
-    #     )
-
-    # def getCapacityFactor(self, resource):
-    #     if resource not in {"net", "cpu", "mem", "stor"}:
-    #         raise ValueError("Invalid resource")
-    #
-    #     capacityFactor = {
-    #         "active": {
-    #             "net": 1.0,
-    #             "cpu": 1.0,
-    #             "mem": 1.0,
-    #             "stor": 1.0
-    #         },
-    #         "idle": {
-    #             "net": 0.5,
-    #             "cpu": 0.5,
-    #             "mem": 0.7,
-    #             "stor": 1.0
-    #         },
-    #         "sleep": {
-    #             "net": 0.1,
-    #             "cpu": 0.1,
-    #             "mem": 0.2,
-    #             "stor": 0.0
-    #         },
-    #         "off": {
-    #             "net": 0.0,
-    #             "cpu": 0.0,
-    #             "mem": 0.0,
-    #             "stor": 0.0
-    #         }
-    #     }
-    #
-    #     return capacityFactor[self.operationalState][resource]
+    # ==========================================================
+    # Capacities and metrics
+    # ==========================================================
 
     def NetPC(self):
-        return (
-            self.quantity
-            * self.deviceType.provCapNet
-           # * self.getCapacityFactor("net")
-        )
+        return self.quantity * self.deviceType.provCapNet
+
 
     def StoPC(self):
-        return (
-            self.quantity
-            * self.deviceType.provCapStor
-         #   * self.getCapacityFactor("stor")
-        )
+        return self.quantity * self.deviceType.provCapStor
+
 
     def MemPC(self):
-        return (
-            self.quantity
-            * self.deviceType.provCapMem
-        #    * self.getCapacityFactor("mem")
-        )
+        return self.quantity * self.deviceType.provCapMem
 
     def CpuPC(self):
-        return (
-            self.quantity
-            * self.deviceType.provCapCpu
-         #   * self.getCapacityFactor("cpu")
-        )
+        return self.quantity * self.deviceType.provCapCpu
 
     def MemUC(self, totalTraffic):#, bufferTime=1):
 
         if totalTraffic < 0:
             raise ValueError("Total traffic cannot be negative")
-
-        # if bufferTime < 0:
-        #     raise ValueError("Buffer time cannot be negative")
 
         if self.operationalState == "off":
             return 0
@@ -309,13 +184,8 @@ class ModuleDevice:
         if self.deviceType.category not in {"net", "sys"}:
             return 0
 
-        return (
-            self.quantity
-            * totalTraffic
-            * self.deviceType.kMem
-         #   * bufferTime
+        return self.quantity * totalTraffic * self.deviceType.kMem
 
-        )
 
     def CpuUC(self, totalTraffic):
 
@@ -328,11 +198,7 @@ class ModuleDevice:
         if self.deviceType.category not in {"net", "sys"}:
             return 0
 
-        return (
-            self.quantity
-            * totalTraffic
-            * self.deviceType.kCpu
-        )
+        return self.quantity * totalTraffic * self.deviceType.kCpu
 
     def updateRemainingLifetime(self, deltaTime, wSR, wTR, wOS):
 
@@ -366,35 +232,141 @@ class ModuleDevice:
         return self.quantity * (self.deviceType.weight / self.remainingLifetime)
 
     def EDENum(self):
-        return (
-            self.quantity
-            * self.deviceType.weight
-            * self.deviceType.recyclability
-        )
+        return self.quantity * self.deviceType.weight * self.deviceType.recyclability
 
     def EDEDen(self):
-
         return self.quantity * self.deviceType.weight
 
     # ==========================================================
-    # Summary
+    # Control
     # ==========================================================
 
-    def printSummary(self):
-        print("=== MODULE DEVICE SUMMARY ===")
-        print("Module ID:", self.moduleId)
-        print("Device type:", self.deviceType.deviceName)
-        print("Device ID:", self.deviceType.devId)
-        print("Category:", self.deviceType.category)
-        print("Quantity:", self.quantity)
-        print("Operational state:", self.operationalState)
-        print("Remaining lifetime:", self.remainingLifetime)
+    def validateSR(self, SR):
+        if self.deviceType.category != "dev":
+            return
+
+        if SR <= 0:
+            raise ValueError("SR must be positive")
+
+        if SR < self.deviceType.SRmin or SR > self.deviceType.SRmax:
+            raise ValueError("SR is out of bounds")
+
+
+
+    def validateTR(self, TR):
+        if self.deviceType.category != "dev":
+            return
+
+        if TR <= 0:
+            raise ValueError("CurrentTR must be positive")
+
+        if TR < self.deviceType.TRmin or TR > self.deviceType.TRmax:
+            raise ValueError("CurrentTR is out of bounds")
+
+        if TR < self.deviceType.SRmin or TR < self.currentSR:
+            raise ValueError("CurrentTR can not be lower than SR")
+
+
+    def setSR(self, SR):
+        if self.deviceType.category != "dev":
+            raise ValueError("Only dev devices have sampling rate")
+
+        self.validateSR(SR)
+
+        if self.currentTR != 0 and self.currentTR < SR:
+            raise ValueError("CurrentTR cannot be lower than CurrentSR")
+
+        self.currentSR = SR
+
+    def setTR(self, TR):
+        if self.deviceType.category != "dev":
+            raise ValueError("Only dev devices have transmission rate")
+
+        self.validateTR(TR)
+
+        if self.currentSR != 0 and TR < self.currentSR:
+            raise ValueError("CurrentTR cannot be lower than CurrentSR")
+
+        self.currentTR = TR
+
+    def setControl(self, alphaSR, alphaTR, operationalState):
+
+        if operationalState not in self.OPERATIONAL_STATES:
+            raise ValueError("Invalid operational state")
+
+        if operationalState == "off":
+            self.turnOff()
+            return
+
+        if alphaSR < 0 or alphaSR > 1:
+            raise ValueError("alphaSR must be between 0 and 1")
+
+        if alphaTR < 0 or alphaTR > 1:
+            raise ValueError("alphaTR must be between 0 and 1")
 
         if self.deviceType.category == "dev":
-            print("Current SR:", self.currentSR)
-            print("Current TR:", self.currentTR)
-            print("Payload per device:", self.getPayloadPerDevice())
-            print("Average traffic per device:", self.calculateTrafficPerDevice())
-            print("Total average traffic:", self.calculateTotalTraffic())
 
-        print("================================")
+            SR = (self.deviceType.SRmin + alphaSR * (self.deviceType.SRmax - self.deviceType.SRmin))
+
+            self.validateSR(SR)
+
+            k_min = math.ceil(max(self.deviceType.TRmin, SR) / SR)
+            k_max = math.floor(self.deviceType.TRmax / SR)
+
+            if k_min > k_max:
+                raise ValueError("Invalid operational profile: no feasible TR multiple for selected SR")
+
+            k = round(k_min + alphaTR * (k_max - k_min))
+
+            TR = k * SR
+            if TR < SR:
+                raise ValueError("TR cannot be lower than SR")
+
+            if TR < self.deviceType.TRmin or TR > self.deviceType.TRmax:
+                raise ValueError("TR is out of bounds")
+
+            self.operationalState = operationalState
+            self.currentSR = SR
+            self.currentTR = TR
+
+        else:
+            if alphaSR != 0 or alphaTR != 0:
+                raise ValueError("Only dev devices can receive SR/TR controls")
+
+            self.operationalState = operationalState
+
+    def setOperationalState(self, operationalState):
+        if operationalState not in self.OPERATIONAL_STATES:
+            raise ValueError("Invalid operational state")
+
+        if operationalState == "active":
+            self.setActive()
+        elif operationalState == "idle":
+            self.setIdle()
+        elif operationalState == "sleep":
+            self.setSleep()
+        else:
+            self.turnOff()
+
+    def setActive(self):
+        self.operationalState = "active"
+        if self.deviceType.category == "dev":
+            self.currentTR = self.deviceType.TRmin
+            self.currentSR = self.deviceType.SRmin
+
+    def setIdle(self):
+        self.operationalState = "idle"
+        if self.deviceType.category == "dev":
+            self.currentTR = (self.deviceType.TRmin + self.deviceType.TRmax) / 2
+            self.currentSR = (self.deviceType.SRmin + self.deviceType.SRmax) / 2
+
+    def setSleep(self):
+        self.operationalState = "sleep"
+        if self.deviceType.category == "dev":
+            self.currentTR = self.deviceType.TRmax
+            self.currentSR = self.deviceType.SRmax
+
+    def turnOff(self):
+        self.operationalState = "off"
+        self.currentSR = 0
+        self.currentTR = 0

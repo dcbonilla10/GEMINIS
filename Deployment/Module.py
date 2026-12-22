@@ -1,22 +1,32 @@
-from Deployment.ModuleDevice import ModuleDevice
-
 class Module:
+    VALID_DEMAND_LEVELS = {"low", "medium", "high"}
+    VALID_NETWORK_MODES = {"shared", "dedicated", "hybrid"}
 
-    def __init__(self, moduleName, moduleId):
+    def __init__(self, moduleName, moduleId, demandProfile, networkMode):
         self.moduleName = moduleName
         self.moduleId = moduleId
         self.moduleDevices = {}
+        self.demandProfile = demandProfile
+        self.hasDedicatedNetInfra = False
+        self.hasDedicatedSysInfra = False
+        if networkMode not in self.VALID_NETWORK_MODES:
+            raise ValueError(f"Invalid network mode: {networkMode}. "
+                             f"Valid modes are: {self.VALID_NETWORK_MODES}")
 
-    def addModuleDevice(self, moduleDevice, moduleDeviceId):
+        self.networkMode = networkMode
+
+    def addModuleDevice(self, moduleDevice):
         if moduleDevice.moduleId != self.moduleId:
-            raise ValueError(
-                "ModuleDevice moduleId does not match this Module moduleId"
-            )
-        if moduleDeviceId in self.moduleDevices:
-            #raise ValueError("ModuleDevice already exists in this module")
-            self.moduleDevices[moduleDeviceId].quantity += moduleDevice.quantity
+            raise ValueError("ModuleDevice moduleId does not match this Module moduleId")
+        if moduleDevice.moduleDeviceId in self.moduleDevices:
+            self.moduleDevices[moduleDevice.moduleDeviceId].quantity += moduleDevice.quantity
         else:
-            self.moduleDevices[moduleDeviceId] = moduleDevice
+            self.moduleDevices[moduleDevice.moduleDeviceId] = moduleDevice
+
+        if moduleDevice.deviceType.category == "net":
+            self.hasDedicatedNetInfra = True
+        elif moduleDevice.deviceType.category == "sys":
+            self.hasDedicatedSysInfra = True
 
     def getModuleDevice(self, moduleDeviceId):
         if moduleDeviceId not in self.moduleDevices:
@@ -27,12 +37,8 @@ class Module:
         return list(self.moduleDevices.values())
 
     def getModuleDevicesByCategory(self, category):
-
-        return [
-            moduleDevice
-            for moduleDevice in self.moduleDevices.values()
-            if moduleDevice.deviceType.category == category
-        ]
+        return [moduleDevice for moduleDevice in self.moduleDevices.values() if
+            moduleDevice.deviceType.category == category]
 
     def getDevModuleDevices(self):
         return self.getModuleDevicesByCategory("dev")
@@ -43,54 +49,62 @@ class Module:
     def getSysModuleDevices(self):
         return self.getModuleDevicesByCategory("sys")
 
-    def NEC(self, wSR, wTR, wOS, deltaTime):
+    def validateInfrastructure(self):
+
+        if self.networkMode == "shared" and self.hasDedicatedNetInfra:
+            raise ValueError(f"Module {self.moduleId} uses networkMode='shared' "
+                             f"but contains dedicated network devices.")
+
+        if self.networkMode in {"dedicated", "hybrid"} and not self.hasDedicatedNetInfra:
+            raise ValueError(f"Module {self.moduleId} uses "
+                             f"networkMode='{self.networkMode}' "
+                             f"but has no dedicated network devices.")
+
+    def usesSharedNetwork(self):
+
+        return self.networkMode in {"shared", "hybrid"}
+
+    def usesDedicatedNetwork(self):
+
+        return self.networkMode in {"dedicated", "hybrid"}
+
+    # ==========================================================
+    # Capacities and Metrics
+    # ==========================================================
+
+    def NEC(self, wSR, wTR, wOS, deltaTime, energyMultipliers=None):
 
         NEC = 0
 
         for moduleDevice in self.moduleDevices.values():
             if moduleDevice.deviceType.category in {"dev", "net"}:
-                NEC += moduleDevice.getTotalEnergy(wSR, wTR, wOS, deltaTime)
+                NEC += moduleDevice.getTotalEnergy(wSR, wTR, wOS, deltaTime, energyMultipliers)
 
         return NEC
 
-    def CE(self, wSR, wTR, wOS, deltaTime):
+    def CE(self, wSR, wTR, wOS, deltaTime, energyMultipliers=None):
 
         CE = 0
 
         for moduleDevice in self.moduleDevices.values():
             if moduleDevice.deviceType.category == "sys":
-                CE += moduleDevice.getTotalEnergy(wSR, wTR, wOS, deltaTime)
+                CE += moduleDevice.getTotalEnergy(wSR, wTR, wOS, deltaTime, energyMultipliers)
 
         return CE
-
 
     def wFab(self):
 
         totalWater = 0
 
-        # for moduleDevice in self.moduleDevices.values():
-        #     if moduleDevice.remainingLifetime == 0:
-        #         raise ValueError(
-        #             f"Device has no remaining lifetime. "
-        #             f"Lifetime: {moduleDevice.remainingLifetime} "
-        #         )
-        #     else:
-        #         totalWater += (
-        #             moduleDevice.quantity
-        #             * (moduleDevice.deviceType.waterFab / (moduleDevice.remainingLifetime*365*24))
-        #         )
         for moduleDevice in self.moduleDevices.values():
             if moduleDevice.remainingLifetime == 0:
-                moduleDevice.remainingLifetime = moduleDevice.deviceType.lifespanMax
-                print("Device replaced.")
+              #  moduleDevice.remainingLifetime = moduleDevice.deviceType.lifespanMax
+                print(f"Device", {moduleDevice.deviceType.deviceName}, "from Module device ", {moduleDevice.moduleDeviceId}, " from module ", {self.moduleId}, " out of life.")
 
-            totalWater += (
-                moduleDevice.quantity
-                * (moduleDevice.deviceType.waterFab / (moduleDevice.remainingLifetime*365*24))
-            )
+            totalWater += (moduleDevice.quantity * (
+                        moduleDevice.deviceType.waterFab / (moduleDevice.remainingLifetime * 365 * 24)))
 
         return totalWater
-
 
     def traffic(self):
 
@@ -101,19 +115,6 @@ class Module:
                 totalTraffic += moduleDevice.calculateTotalTraffic()
 
         return totalTraffic
-
-    # def calculateModulePeakTraffic(self, transmissionWindow, simultaneityFactor=1.0):
-    #
-    #     totalPeakTraffic = 0
-    #
-    #     for moduleDevice in self.moduleDevices.values():
-    #         if moduleDevice.deviceType.category == "dev":
-    #             totalPeakTraffic += moduleDevice.calculateTotalPeakTraffic(
-    #                 transmissionWindow,
-    #                 simultaneityFactor
-    #             )
-    #
-    #     return totalPeakTraffic
 
     def generatedData(self, deltaTime):
 
@@ -128,16 +129,53 @@ class Module:
 
         return totalData
 
-
     def NetPC(self):
 
-        totalCapacity = 0
+        capacities = []
 
         for moduleDevice in self.moduleDevices.values():
             if moduleDevice.deviceType.category == "net":
-                totalCapacity += moduleDevice.NetPC()
+                # totalCapacity += moduleDevice.NetPC()
+                if moduleDevice.NetPC() != 0:
+                    capacities.append(moduleDevice.NetPC())
 
-        return totalCapacity
+        if len(capacities) == 0:
+            return 0
+        else:
+            return min(capacities)
+
+    def ICUNet(self):
+
+        if self.networkMode == "shared":
+            return 0
+
+        if not self.hasDedicatedNetInfra:
+            raise ValueError(f"Module {self.moduleId} has "
+                             f"networkMode='{self.networkMode}' "
+                             f"but no dedicated network devices.")
+
+        traffic = self.traffic() * 8
+        icus = []
+
+        for moduleDevice in self.moduleDevices.values():
+
+            if moduleDevice.deviceType.category != "net":
+                continue
+
+            capacity = moduleDevice.deviceType.provCapNet
+
+            if capacity <= 0:
+                continue
+
+            trafficThroughDevice = traffic * moduleDevice.trafficShare
+
+            icu = trafficThroughDevice / capacity
+            icus.append(icu)
+
+        if not icus:
+            return 0
+
+        return max(icus)
 
     def StoPC(self):
         totalCapacity = 0
@@ -150,7 +188,6 @@ class Module:
 
     def MemPC(self):
 
-
         totalCapacity = 0
 
         for moduleDevice in self.moduleDevices.values():
@@ -161,7 +198,6 @@ class Module:
 
     def CpuPC(self):
 
-
         totalCapacity = 0
 
         for moduleDevice in self.moduleDevices.values():
@@ -170,28 +206,22 @@ class Module:
 
         return totalCapacity
 
-    def MemUC(self, totalTraffic):#, bufferTime=1):
-
+    def MemUC(self, totalTraffic):  # , bufferTime=1):
 
         if totalTraffic < 0:
             raise ValueError("Total traffic cannot be negative")
-        #
-        # if bufferTime < 0:
-        #     raise ValueError("Buffer time cannot be negative")
 
         totalMemoryUsage = 0
 
         for moduleDevice in self.moduleDevices.values():
             if moduleDevice.deviceType.category in {"net", "sys"}:
-                totalMemoryUsage += moduleDevice.MemUC(
-                    totalTraffic#,
-                    #bufferTime
+                totalMemoryUsage += moduleDevice.MemUC(totalTraffic  # ,
+                    # bufferTime
                 )
 
         return totalMemoryUsage
 
     def CpuUC(self, totalTraffic):
-
 
         if totalTraffic < 0:
             raise ValueError("Total traffic cannot be negative")
@@ -203,7 +233,6 @@ class Module:
                 totalCPUUsage += moduleDevice.CpuUC(totalTraffic)
 
         return totalCPUUsage
-
 
     def EW(self):
 
@@ -225,14 +254,12 @@ class Module:
 
     def EDEDen(self):
 
-
         denominator = 0
 
         for moduleDevice in self.moduleDevices.values():
             denominator += moduleDevice.EDEDen()
 
         return denominator
-
 
     def updateModuleRemainingLifetime(self, deltaTime, wSR, wTR, wOS):
 
@@ -243,18 +270,112 @@ class Module:
             moduleDevice.updateRemainingLifetime(deltaTime, wSR, wTR, wOS)
 
     # ==========================================================
-    # Control helpers
+    # Demand QoS
     # ==========================================================
 
-    def setAllDevControls(self, SR=None, TR=None, operationalState=None):
+    def validateDemandProfile(self, demandProfile):
+
+        if not isinstance(demandProfile, list):
+            raise ValueError("Demand profile must be a list")
+
+        if len(demandProfile) == 0:
+            raise ValueError("Demand profile cannot be empty")
+
+        for interval in demandProfile:
+            if not isinstance(interval, dict):
+                raise ValueError("Each demand interval must be a dictionary")
+            requiredKeys = {"start", "end", "demand"}
+
+            if set(interval.keys()) != requiredKeys:
+                raise ValueError("Each demand interval must contain "
+                                 "'start', 'end' and 'demand'")
+
+            start = interval["start"]
+            end = interval["end"]
+            demand = interval["demand"]
+
+            if not isinstance(start, (int, float)):
+                raise ValueError("Demand interval start must be numeric")
+
+            if not isinstance(end, (int, float)):
+                raise ValueError("Demand interval end must be numeric")
+
+            if start < 0 or start >= 24:
+                raise ValueError("Demand interval start must be between 0 and 24")
+
+            if end <= 0 or end > 24:
+                raise ValueError("Demand interval end must be between 0 and 24")
+
+            if start >= end:
+                raise ValueError("Demand interval start must be lower than end")
+
+            if demand not in self.VALID_DEMAND_LEVELS:
+                raise ValueError(f"Invalid demand level: {demand}")
+
+        sortedProfile = sorted(demandProfile, key=lambda interval: interval["start"])
+
+        for i in range(len(sortedProfile) - 1):
+
+            currentEnd = sortedProfile[i]["end"]
+            nextStart = sortedProfile[i + 1]["start"]
+
+            if currentEnd > nextStart:
+                raise ValueError("Demand profile intervals cannot overlap")
+
+    def getDemand(self, hour):
+
+        if not isinstance(hour, (int, float)):
+            raise ValueError("Hour must be numeric")
+
+        hourOfDay = hour % 24
+
+        for interval in self.demandProfile:
+
+            if interval["start"] <= hourOfDay < interval["end"]:
+                return interval["demand"]
+
+        raise ValueError(f"No demand defined for hour {hourOfDay} "
+                         f"in module {self.moduleId}")
+
+    # ==========================================================
+    # Control
+    # ==========================================================
+
+    def setOperationalStateById(self, moduleDeviceId, operationalState):
+
+        if moduleDeviceId not in self.moduleDevices:
+            raise ValueError("Module Device not found.")
+        elif operationalState not in self.moduleDevices[moduleDeviceId].OPERATIONAL_STATES:
+            raise ValueError("Invalid Operational State")
+
+        device = self.moduleDevices[moduleDeviceId]
+
+        device.setOperationalState(operationalState)
+
+    def setSRById(self, moduleDeviceId, SR):
+
+        if moduleDeviceId not in self.moduleDevices:
+            raise ValueError("Module Device not found.")
+
+        self.moduleDevices[moduleDeviceId].setSR(SR)
+
+    def setTRById(self, moduleDeviceId, TR):
+
+        if moduleDeviceId not in self.moduleDevices:
+            raise ValueError("Module Device not found.")
+
+        self.moduleDevices[moduleDeviceId].setTR(TR)
+
+    def setAllDevControls(self, alphaSR, alphaTR, operationalState):
 
         for moduleDevice in self.moduleDevices.values():
             if moduleDevice.deviceType.category == "dev":
-                moduleDevice.setControl(
-                    SR=SR,
-                    TR=TR,
-                    operationalState=operationalState
-                )
+                moduleDevice.setControl(alphaSR=alphaSR, alphaTR=alphaTR, operationalState=operationalState)
+
+    def setAllDevStates(self, operationalState):
+        for moduleDevice in self.moduleDevices.values():
+            if moduleDevice.deviceType.category == "dev":
+                moduleDevice.setOperationalState(operationalState)
 
     def setAllNetStates(self, operationalState):
 
@@ -269,7 +390,7 @@ class Module:
                 moduleDevice.setOperationalState(operationalState)
 
     # ==========================================================
-    # Bounds helpers
+    # Bounds
     # ==========================================================
 
     def calculateEnergyBound(self, useMax, deltaTime, categories=None, ):
@@ -287,31 +408,17 @@ class Module:
                 continue
 
             if useMax:
-                totalEnergy += (
-                    moduleDevice.quantity
-                    * (moduleDevice.deviceType.energyMax*(deltaTime/3600))
-                )
+                totalEnergy += (moduleDevice.quantity * (moduleDevice.deviceType.energyMax * (deltaTime / 3600)))
             else:
-                totalEnergy += (
-                    moduleDevice.quantity
-                    * (moduleDevice.deviceType.energyMin*(deltaTime/3600))
-                )
+                totalEnergy += (moduleDevice.quantity * (moduleDevice.deviceType.energyMin * (deltaTime / 3600)))
 
         return totalEnergy
 
     def calculateNECBound(self, deltaTime, useMax):
-
-        return self.calculateEnergyBound(
-            useMax=useMax,
-            categories={"dev", "net"}, deltaTime=deltaTime
-        )
+        return self.calculateEnergyBound(useMax=useMax, categories={"dev", "net"}, deltaTime=deltaTime)
 
     def calculateCEBound(self, deltaTime, useMax):
-
-        return self.calculateEnergyBound(
-            useMax=useMax,
-            categories={"sys"}, deltaTime=deltaTime
-        )
+        return self.calculateEnergyBound(useMax=useMax, categories={"sys"}, deltaTime=deltaTime)
 
     def calculateEWBound(self, useMax):
 
@@ -324,26 +431,6 @@ class Module:
             else:
                 lifespan = moduleDevice.deviceType.lifespanMax
 
-            totalEW += (
-                moduleDevice.quantity
-                * moduleDevice.deviceType.weight
-                / lifespan
-            )
+            totalEW += (moduleDevice.quantity * moduleDevice.deviceType.weight / lifespan)
 
         return totalEW
-
-    # ==========================================================
-    # Summary
-    # ==========================================================
-
-    def printSummary(self):
-        print("=== MODULE SUMMARY ===")
-        print("Module name:", self.moduleName)
-        print("Module ID:", self.moduleId)
-        print("Number of ModuleDevices:", len(self.moduleDevices))
-        print()
-
-        for moduleDeviceId, moduleDevice in self.moduleDevices.items():
-            print("ModuleDevice ID:", moduleDeviceId)
-            moduleDevice.printSummary()
-            print()

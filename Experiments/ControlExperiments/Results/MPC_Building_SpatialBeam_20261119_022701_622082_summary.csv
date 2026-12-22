@@ -1,0 +1,2 @@
+completed_intervals,total_candidates_evaluated,global_actions_applied,module_actions_applied,changed_module_profiles_after_first_action,total_decision_time_s,mean_decision_ms,max_decision_ms,total_execution_s,termination_reason,beam_width,total_pruned_candidates,candidate_count_scope
+1200,456400,1200,12000,1100,1596.0345407024724,1330.028783918727,7571.08329993207,1598.1192309000762,Configured horizon completed,10,1200,Successful full proxy evaluations in completed searches

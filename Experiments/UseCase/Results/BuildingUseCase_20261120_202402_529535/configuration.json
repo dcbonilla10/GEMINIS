@@ -1,0 +1,436 @@
+{
+  "config": {
+    "total_hours": 1500,
+    "mpc_hour": 360,
+    "analysis_hour": 600,
+    "deployment_hour": 720,
+    "readiness_hours": 120,
+    "minimum_gsi": 0.4,
+    "delta_time": 3600,
+    "beam_width": 10,
+    "error_alpha": 0.3,
+    "disturbance_steps": 43800,
+    "max_variation": 0.1,
+    "persistence": 0.8,
+    "seed": 42,
+    "checkpoint_every": 12,
+    "selected_modules": [
+      "ENV4",
+      "OCC_New",
+      "HVAC3"
+    ],
+    "device_types": [
+      "SensorA",
+      "SensorB",
+      "SensorC",
+      "camera",
+      "ApA",
+      "ApB",
+      "ServA",
+      "ServB"
+    ]
+  },
+  "model_signature": {
+    "Deployment\\DeviceType.py": "232f9eb6cc3a2b44dcb548da3febc32a7f9799fb13ec9c7100cd2c0b08e7ba25",
+    "Deployment\\Module.py": "61be3d750ce678e57e470c245bcd746f65e3eb91ccf6bf093d71e4e423616a39",
+    "Deployment\\ModuleDevice.py": "dfa07c51ef0614d43c78b5be5647735945bf3fbab11c84d04881b839a0d854ea",
+    "Deployment\\System.py": "c40cca5d1c6a97471df4c47c05a18667460a5daa18d9d83bfb504742f7a81a2c",
+    "MPC\\__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "MPC\\control_actions.py": "79052a359e9837a9769084140b43e30b7a5beeac606aeee505f19cb06d00470b",
+    "MPC\\Disturbances.py": "9baebab536031e81b961b084aa27e9bfb34cde5923e47a00af7a0dead6af1c7b",
+    "MPC\\mpc_controller.py": "d4a8afdaf62ce2079cf221017c819cdf7005ddab900773a03207a58c5d18e007",
+    "MPC\\mpc_objective.py": "c9710267e969c6ee0ae774f4a18f3a47ee544d32736ac1f12c657c5a946004d9",
+    "MPC\\prediction_error.py": "b291e60ae42a2f866041483b5153417f434ff707e92568d41a1ea2bc20ddbbe0",
+    "MPC\\system_utils.py": "e71b358a944013285beb7a6d1a715f66da5c1c8a193aa6824c45f7a86014b7d7",
+    "Scalability\\ScalabilityAssessment.py": "3ce512d1fde476dc321d876871b8ef91542b3e934046935eb88d416655c8ec29"
+  },
+  "initial_groups": {
+    "ENV1/ENV1_A": {
+      "remaining_lifetime_years": 5,
+      "quantity": 50,
+      "device_type": "SensorA",
+      "operational_state": "active",
+      "SR": 10,
+      "TR": 60,
+      "activity_factor": 0.99370195424655
+    },
+    "ENV1/ENV1_B": {
+      "remaining_lifetime_years": 10,
+      "quantity": 20,
+      "device_type": "SensorB",
+      "operational_state": "active",
+      "SR": 5,
+      "TR": 35,
+      "activity_factor": 0.9972183588317107
+    },
+    "ENV1/ENV1_C": {
+      "remaining_lifetime_years": 7,
+      "quantity": 10,
+      "device_type": "SensorC",
+      "operational_state": "active",
+      "SR": 10,
+      "TR": 10,
+      "activity_factor": 0.9983328702417338
+    },
+    "ENV1/ENV1_AP": {
+      "remaining_lifetime_years": 10,
+      "quantity": 1,
+      "device_type": "ApA",
+      "operational_state": "active",
+      "SR": 0,
+      "TR": 0,
+      "activity_factor": 1.0
+    },
+    "ENV2/ENV2_A": {
+      "remaining_lifetime_years": 5,
+      "quantity": 50,
+      "device_type": "SensorA",
+      "operational_state": "active",
+      "SR": 10,
+      "TR": 60,
+      "activity_factor": 0.99370195424655
+    },
+    "ENV2/ENV2_B": {
+      "remaining_lifetime_years": 10,
+      "quantity": 20,
+      "device_type": "SensorB",
+      "operational_state": "active",
+      "SR": 5,
+      "TR": 35,
+      "activity_factor": 0.9972183588317107
+    },
+    "ENV2/ENV2_C": {
+      "remaining_lifetime_years": 7,
+      "quantity": 10,
+      "device_type": "SensorC",
+      "operational_state": "active",
+      "SR": 10,
+      "TR": 10,
+      "activity_factor": 0.9983328702417338
+    },
+    "ENV2/ENV2_AP": {
+      "remaining_lifetime_years": 10,
+      "quantity": 1,
+      "device_type": "ApA",
+      "operational_state": "active",
+      "SR": 0,
+      "TR": 0,
+      "activity_factor": 1.0
+    },
+    "ENV3/ENV3_A": {
+      "remaining_lifetime_years": 5,
+      "quantity": 50,
+      "device_type": "SensorA",
+      "operational_state": "active",
+      "SR": 10,
+      "TR": 60,
+      "activity_factor": 0.99370195424655
+    },
+    "ENV3/ENV3_B": {
+      "remaining_lifetime_years": 10,
+      "quantity": 20,
+      "device_type": "SensorB",
+      "operational_state": "active",
+      "SR": 5,
+      "TR": 35,
+      "activity_factor": 0.9972183588317107
+    },
+    "ENV3/ENV3_C": {
+      "remaining_lifetime_years": 7,
+      "quantity": 10,
+      "device_type": "SensorC",
+      "operational_state": "active",
+      "SR": 10,
+      "TR": 10,
+      "activity_factor": 0.9983328702417338
+    },
+    "ENV3/ENV3_AP": {
+      "remaining_lifetime_years": 10,
+      "quantity": 1,
+      "device_type": "ApA",
+      "operational_state": "active",
+      "SR": 0,
+      "TR": 0,
+      "activity_factor": 1.0
+    },
+    "OCC/OCC_A": {
+      "remaining_lifetime_years": 5,
+      "quantity": 60,
+      "device_type": "SensorA",
+      "operational_state": "active",
+      "SR": 10,
+      "TR": 60,
+      "activity_factor": 0.99370195424655
+    },
+    "OCC/OCC_B": {
+      "remaining_lifetime_years": 10,
+      "quantity": 30,
+      "device_type": "SensorB",
+      "operational_state": "active",
+      "SR": 5,
+      "TR": 35,
+      "activity_factor": 0.9972183588317107
+    },
+    "OCC/OCC_C": {
+      "remaining_lifetime_years": 7,
+      "quantity": 10,
+      "device_type": "SensorC",
+      "operational_state": "active",
+      "SR": 10,
+      "TR": 10,
+      "activity_factor": 0.9983328702417338
+    },
+    "HVAC1/HVAC1_A": {
+      "remaining_lifetime_years": 5,
+      "quantity": 20,
+      "device_type": "SensorA",
+      "operational_state": "active",
+      "SR": 10,
+      "TR": 60,
+      "activity_factor": 0.99370195424655
+    },
+    "HVAC1/HVAC1_B": {
+      "remaining_lifetime_years": 10,
+      "quantity": 40,
+      "device_type": "SensorB",
+      "operational_state": "active",
+      "SR": 5,
+      "TR": 35,
+      "activity_factor": 0.9972183588317107
+    },
+    "HVAC1/HVAC1_C": {
+      "remaining_lifetime_years": 7,
+      "quantity": 20,
+      "device_type": "SensorC",
+      "operational_state": "active",
+      "SR": 10,
+      "TR": 10,
+      "activity_factor": 0.9983328702417338
+    },
+    "HVAC1/HVAC1_AP1": {
+      "remaining_lifetime_years": 10,
+      "quantity": 1,
+      "device_type": "ApA",
+      "operational_state": "active",
+      "SR": 0,
+      "TR": 0,
+      "activity_factor": 1.0
+    },
+    "HVAC1/HVAC1_AP2": {
+      "remaining_lifetime_years": 10,
+      "quantity": 1,
+      "device_type": "ApA",
+      "operational_state": "active",
+      "SR": 0,
+      "TR": 0,
+      "activity_factor": 1.0
+    },
+    "HVAC1/HVAC1_CORE": {
+      "remaining_lifetime_years": 12,
+      "quantity": 1,
+      "device_type": "ApB",
+      "operational_state": "active",
+      "SR": 0,
+      "TR": 0,
+      "activity_factor": 1.0
+    },
+    "HVAC2/HVAC2_A": {
+      "remaining_lifetime_years": 5,
+      "quantity": 20,
+      "device_type": "SensorA",
+      "operational_state": "active",
+      "SR": 10,
+      "TR": 60,
+      "activity_factor": 0.99370195424655
+    },
+    "HVAC2/HVAC2_B": {
+      "remaining_lifetime_years": 10,
+      "quantity": 40,
+      "device_type": "SensorB",
+      "operational_state": "active",
+      "SR": 5,
+      "TR": 35,
+      "activity_factor": 0.9972183588317107
+    },
+    "HVAC2/HVAC2_C": {
+      "remaining_lifetime_years": 7,
+      "quantity": 20,
+      "device_type": "SensorC",
+      "operational_state": "active",
+      "SR": 10,
+      "TR": 10,
+      "activity_factor": 0.9983328702417338
+    },
+    "HVAC2/HVAC2_AP1": {
+      "remaining_lifetime_years": 10,
+      "quantity": 1,
+      "device_type": "ApA",
+      "operational_state": "active",
+      "SR": 0,
+      "TR": 0,
+      "activity_factor": 1.0
+    },
+    "HVAC2/HVAC2_AP2": {
+      "remaining_lifetime_years": 10,
+      "quantity": 1,
+      "device_type": "ApA",
+      "operational_state": "active",
+      "SR": 0,
+      "TR": 0,
+      "activity_factor": 1.0
+    },
+    "HVAC2/HVAC2_CORE": {
+      "remaining_lifetime_years": 12,
+      "quantity": 1,
+      "device_type": "ApB",
+      "operational_state": "active",
+      "SR": 0,
+      "TR": 0,
+      "activity_factor": 1.0
+    },
+    "ENERGY/ENERGY_A": {
+      "remaining_lifetime_years": 5,
+      "quantity": 10,
+      "device_type": "SensorA",
+      "operational_state": "active",
+      "SR": 10,
+      "TR": 60,
+      "activity_factor": 0.99370195424655
+    },
+    "ENERGY/ENERGY_B": {
+      "remaining_lifetime_years": 10,
+      "quantity": 20,
+      "device_type": "SensorB",
+      "operational_state": "active",
+      "SR": 5,
+      "TR": 35,
+      "activity_factor": 0.9972183588317107
+    },
+    "ENERGY/ENERGY_C": {
+      "remaining_lifetime_years": 7,
+      "quantity": 30,
+      "device_type": "SensorC",
+      "operational_state": "active",
+      "SR": 10,
+      "TR": 10,
+      "activity_factor": 0.9983328702417338
+    },
+    "ENERGY/ENERGY_AP": {
+      "remaining_lifetime_years": 12,
+      "quantity": 1,
+      "device_type": "ApB",
+      "operational_state": "active",
+      "SR": 0,
+      "TR": 0,
+      "activity_factor": 1.0
+    },
+    "ACCESS/ACCESS_A": {
+      "remaining_lifetime_years": 5,
+      "quantity": 30,
+      "device_type": "SensorA",
+      "operational_state": "active",
+      "SR": 10,
+      "TR": 60,
+      "activity_factor": 0.99370195424655
+    },
+    "ACCESS/ACCESS_B": {
+      "remaining_lifetime_years": 10,
+      "quantity": 20,
+      "device_type": "SensorB",
+      "operational_state": "active",
+      "SR": 5,
+      "TR": 35,
+      "activity_factor": 0.9972183588317107
+    },
+    "ACCESS/ACCESS_C": {
+      "remaining_lifetime_years": 7,
+      "quantity": 10,
+      "device_type": "SensorC",
+      "operational_state": "active",
+      "SR": 10,
+      "TR": 10,
+      "activity_factor": 0.9983328702417338
+    },
+    "CAM1/CAM1_CAM": {
+      "remaining_lifetime_years": 10,
+      "quantity": 12,
+      "device_type": "camera",
+      "operational_state": "active",
+      "SR": 0.1,
+      "TR": 1,
+      "activity_factor": 0.9984762237031044
+    },
+    "CAM1/CAM1_AP": {
+      "remaining_lifetime_years": 12,
+      "quantity": 1,
+      "device_type": "ApB",
+      "operational_state": "active",
+      "SR": 0,
+      "TR": 0,
+      "activity_factor": 1.0
+    },
+    "CAM2/CAM2_CAM": {
+      "remaining_lifetime_years": 10,
+      "quantity": 8,
+      "device_type": "camera",
+      "operational_state": "active",
+      "SR": 0.1,
+      "TR": 1,
+      "activity_factor": 0.9984762237031044
+    },
+    "CAM2/CAM2_AP": {
+      "remaining_lifetime_years": 12,
+      "quantity": 1,
+      "device_type": "ApB",
+      "operational_state": "active",
+      "SR": 0,
+      "TR": 0,
+      "activity_factor": 1.0
+    },
+    "shared/sharedApA1": {
+      "remaining_lifetime_years": 10,
+      "quantity": 1,
+      "device_type": "ApA",
+      "operational_state": "active",
+      "SR": 0,
+      "TR": 0,
+      "activity_factor": 1.0
+    },
+    "shared/sharedApA2": {
+      "remaining_lifetime_years": 10,
+      "quantity": 1,
+      "device_type": "ApA",
+      "operational_state": "active",
+      "SR": 0,
+      "TR": 0,
+      "activity_factor": 1.0
+    },
+    "shared/sharedApB": {
+      "remaining_lifetime_years": 12,
+      "quantity": 1,
+      "device_type": "ApB",
+      "operational_state": "active",
+      "SR": 0,
+      "TR": 0,
+      "activity_factor": 1.0
+    },
+    "shared/sharedServA": {
+      "remaining_lifetime_years": 10,
+      "quantity": 5,
+      "device_type": "ServA",
+      "operational_state": "active",
+      "SR": 0,
+      "TR": 0,
+      "activity_factor": 1.0
+    },
+    "shared/sharedServB": {
+      "remaining_lifetime_years": 10,
+      "quantity": 2,
+      "device_type": "ServB",
+      "operational_state": "active",
+      "SR": 0,
+      "TR": 0,
+      "activity_factor": 1.0
+    }
+  }
+}

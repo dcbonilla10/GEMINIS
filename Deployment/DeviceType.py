@@ -1,17 +1,9 @@
 class DeviceType:
-
     CATEGORIES = {"dev", "net", "sys"}
 
-    def __init__(self, deviceName, devId, category,
-                 energyMin, energyMax,
-                 waterFab,
-                 lifespanMin, lifespanMax, degradationCoef,
-                 weight, recyclability,
-                 provCapNet, data,
-                 provCapStor, provCapMem, provCapCpu,
-                 kMem, kCpu,
-                 SRmin, SRmax,
-                 TRmin, TRmax):
+    def __init__(self, deviceName, devId, category, energyMin, energyMax, waterFab, lifespanMin, lifespanMax,
+                 degradationCoef, weight, recyclability, provCapNet, data, provCapStor, provCapMem, provCapCpu, kMem,
+                 kCpu, SRmin, SRmax, TRmin, TRmax):
 
         if category not in self.CATEGORIES:
             raise ValueError("Invalid device category")
@@ -98,7 +90,6 @@ class DeviceType:
             if TRmin != 0 or TRmax != 0:
                 raise ValueError("Only dev devices should define TR bounds")
 
-
         self.deviceName = deviceName
         self.devId = devId
         self.category = category
@@ -133,48 +124,3 @@ class DeviceType:
         self.SRmax = SRmax
         self.TRmin = TRmin
         self.TRmax = TRmax
-
-
-    def printSummary(self):
-        print("=== DEVICE TYPE SUMMARY ===")
-        print("Device name:", self.deviceName)
-        print("Device ID:", self.devId)
-        print("Category:", self.category)
-
-        print()
-        print("Energy min:", self.energyMin)
-        print("Energy max:", self.energyMax)
-
-        print()
-        print("Fabrication water:", self.waterFab)
-
-        print()
-        print("Lifespan min:", self.lifespanMin)
-        print("Lifespan max:", self.lifespanMax)
-        print("Degradation coefficient:", self.degradationCoef)
-
-        print()
-        print("Weight:", self.weight)
-        print("Recyclability:", self.recyclability)
-
-        print()
-        print("Provided network capacity:", self.provCapNet)
-        print("Provided storage capacity:", self.provCapStor)
-        print("Provided memory capacity:", self.provCapMem)
-        print("Provided CPU capacity:", self.provCapCpu)
-
-        print()
-        print("Data per sample:", self.data)
-
-        print()
-        print("kMem:", self.kMem)
-        print("kCpu:", self.kCpu)
-
-        if self.category == "dev":
-            print()
-            print("SRmin:", self.SRmin)
-            print("SRmax:", self.SRmax)
-            print("TRmin:", self.TRmin)
-            print("TRmax:", self.TRmax)
-
-        print("================================")

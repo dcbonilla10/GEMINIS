@@ -1,0 +1,12 @@
+metric,value
+steps,851
+hours_with_confirmed_violation,0
+hours_with_all_modules_confirmed_pass,851
+hours_with_undetermined_modules,0
+module_hours_confirmed_violation,0
+module_hours_undetermined,0
+hours_with_capacity_violation,0
+module=A/PASS_CERTAIN,851
+module=B/PASS_CERTAIN,851
+module=C/PASS_CERTAIN,851
+module=cam/PASS_CERTAIN,851

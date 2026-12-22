@@ -1,0 +1,14 @@
+metric,value
+steps,851
+hours_with_qos_violation,851
+module_hours_with_qos_violation,2553
+hours_without_qos_violation,0
+hours_with_capacity_violation,0
+mean_gsi,0.4306065878581917
+module=A/FAIL,565
+module=A/PASS,286
+module=B/FAIL,711
+module=B/PASS,140
+module=C/FAIL,426
+module=C/PASS,425
+module=cam/FAIL,851

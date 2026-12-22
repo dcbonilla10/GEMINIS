@@ -1,0 +1,38 @@
+{
+  "scenario": "Laboratory without control",
+  "delta_time_s": 3600,
+  "configured_intervals": 43800,
+  "baseline_weights": {
+    "WCI": 0.1,
+    "NEC": 0.1,
+    "PUE": 0.1,
+    "GHG": 0.1,
+    "EW": 0.1,
+    "EDE": 0.1,
+    "ICU_cpu": 0.1,
+    "ICU_mem": 0.1,
+    "ICU_stor": 0.1,
+    "ICU_net": 0.1
+  },
+  "initial_used_storage_bytes": 0,
+  "initial_storage_ratio": 0.0,
+  "storage_policy": "Inherited unchanged from setupLab and System.updateUsedStorage",
+  "disturbances": {
+    "device_types": [
+      "SensorA",
+      "SensorB",
+      "SensorC",
+      "camera",
+      "ApA",
+      "ApB",
+      "ServA",
+      "ServB"
+    ],
+    "total_steps": 43800,
+    "maxVariation": 0.1,
+    "persistence": 0.8,
+    "seed": 42
+  },
+  "termination": "Failed interval 1217--1218 h: Storage capacity exceeded. Current used storage: 2191815783000.0, Generated data: 1800999000.0, Projected storage: 2193616782000.0, Available capacity: 184217000.0",
+  "completed_intervals": 1217
+}

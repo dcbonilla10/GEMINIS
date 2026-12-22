@@ -1,43 +1,27 @@
 import math
+
+
 class System:
 
-    def __init__(self, emissionFactor, coolingWaterFactor,
-                 mu, sigma, weights, initialUsedStorage, wOS, wSR, wTR):
+    def __init__(self, emissionFactor, coolingWaterFactor, mu, sigma, weights, initialUsedStorage, wOS, wSR, wTR):
 
         if emissionFactor < 0:
             raise ValueError("Emission factor cannot be negative")
-
         if coolingWaterFactor < 0:
             raise ValueError("Cooling water factor cannot be negative")
-
         if not 0 <= mu <= 1:
             raise ValueError("mu must be between 0 and 1")
-
         if sigma <= 0:
             raise ValueError("Sigma must be positive")
-
         if initialUsedStorage < 0:
             raise ValueError("Initial used storage cannot be negative")
 
-        requiredWeights = {
-            "WCI",
-            "NEC",
-            "PUE",
-            "GHG",
-            "EW",
-            "EDE",
-            "ICU_cpu",
-            "ICU_mem",
-            "ICU_stor",
-            "ICU_net"
-        }
+        requiredWeights = {"WCI", "NEC", "PUE", "GHG", "EW", "EDE", "ICU_cpu", "ICU_mem", "ICU_stor", "ICU_net"}
 
         if set(weights.keys()) != requiredWeights:
             raise ValueError("Weights dictionary does not match required GSI metrics")
-
         if any(value < 0 for value in weights.values()):
             raise ValueError("Weights cannot be negative")
-
         if abs(sum(weights.values()) - 1) > 1e-9:
             raise ValueError("GSI weights must sum to 1")
 
@@ -53,22 +37,22 @@ class System:
 
         self.usedStorage = initialUsedStorage
 
-        self.WCImin = None
-        self.WCImax = None
+        self.WCImin = 0
+        self.WCImax = 0
 
-        self.NECmin = None
-        self.NECmax = None
+        self.NECmin = 0
+        self.NECmax = 0
 
-        self.CEmin = None
-        self.CEmax = None
+        self.CEmin = 0
+        self.CEmax = 0
 
-        self.PUEmax = None
+        self.PUEmax = 0
 
-        self.GHGmin = None
-        self.GHGmax = None
+        self.GHGmin = 0
+        self.GHGmax = 0
 
-        self.EWmin = None
-        self.EWmax = None
+        self.EWmin = 0
+        self.EWmax = 0
 
         if wSR < 0 or wTR < 0 or wOS < 0:
             raise ValueError("Operational weights cannot be negative")
@@ -98,7 +82,6 @@ class System:
 
         return self.modules[moduleId]
 
-
     def addSharedDevice(self, moduleDevice, sharedDeviceId):
 
         if moduleDevice.deviceType.category == "dev":
@@ -122,6 +105,9 @@ class System:
 
         return self.sharedDevices[sharedDeviceId]
 
+    # ==========================================
+    # Capacities and Metrics
+    # ==========================================
 
     def wFab(self):
 
@@ -131,94 +117,72 @@ class System:
             totalWater += module.wFab()
 
         for sharedDevice in self.sharedDevices.values():
-            # totalWater += (
-            #     sharedDevice.quantity
-            #     * (sharedDevice.deviceType.waterFab/(sharedDevice.remainingLifetime*365*24))
-            # )
-
+            # if sharedDevice.remainingLifetime == 0:
+            #     sharedDevice.remainingLifetime = sharedDevice.deviceType.lifespanMax
+            #     print("Shared Device replaced.")
             if sharedDevice.remainingLifetime == 0:
-                sharedDevice.remainingLifetime = sharedDevice.deviceType.lifespanMax
-                print("Shared Device replaced.")
+                print(f"Shared device: ", {sharedDevice.deviceType.deviceName}, " out of life.")
 
-            totalWater += (
-                    sharedDevice.quantity
-                    * (sharedDevice.deviceType.waterFab / (sharedDevice.remainingLifetime * 365 * 24))
-            )
+
+
+            totalWater += (sharedDevice.quantity * (
+                        sharedDevice.deviceType.waterFab / (sharedDevice.remainingLifetime * 365 * 24)))
 
         return totalWater
 
-    # def calculateFabricationWaterRate(self):
-    #     totalWaterRate = 0
-    #
-    #     for module in self.modules.values():
-    #         for moduleDevice in module.getAllModuleDevices():
-    #             lifespanHours = moduleDevice.deviceType.lifespanMax * 365 * 24
-    #             totalWaterRate += (
-    #                 moduleDevice.quantity
-    #                 * moduleDevice.deviceType.waterFab
-    #                 / lifespanHours
-    #             )
-    #
-    #     for sharedDevice in self.sharedDevices.values():
-    #         lifespanHours = sharedDevice.deviceType.lifespanMax * 365 * 24
-    #         totalWaterRate += (
-    #             sharedDevice.quantity
-    #             * sharedDevice.deviceType.waterFab
-    #             / lifespanHours
-    #         )
-    #
-    #     return totalWaterRate
-
-    def NEC(self, deltaTime):
+    def NEC(self, deltaTime, energyMultipliers=None):
 
         totalNEC = 0
 
         for module in self.modules.values():
-            totalNEC += module.NEC(self.wSR, self.wTR, self.wOS, deltaTime)
+            totalNEC += module.NEC(self.wSR, self.wTR, self.wOS, deltaTime, energyMultipliers)
 
         for sharedDevice in self.sharedDevices.values():
             if sharedDevice.deviceType.category == "net":
-                totalNEC += sharedDevice.getTotalEnergy(self.wSR, self.wTR, self.wOS, deltaTime)
+                totalNEC += sharedDevice.getTotalEnergy(self.wSR, self.wTR, self.wOS, deltaTime, energyMultipliers)
 
         return totalNEC
 
-    def CE(self, deltaTime):
+    def CE(self, deltaTime, energyMultipliers=None):
         totalCE = 0
 
         for module in self.modules.values():
-            totalCE += module.CE(self.wSR, self.wTR,self.wOS, deltaTime)
+            totalCE += module.CE(self.wSR, self.wTR, self.wOS, deltaTime, energyMultipliers)
 
         for sharedDevice in self.sharedDevices.values():
             if sharedDevice.deviceType.category == "sys":
-                totalCE += sharedDevice.getTotalEnergy(self.wSR, self.wTR, self.wOS, deltaTime)
+                totalCE += sharedDevice.getTotalEnergy(self.wSR, self.wTR, self.wOS, deltaTime, energyMultipliers)
 
         return totalCE
 
-    def PUE(self, deltaTime):
+    def PUE(self, deltaTime, energyMultipliers=None):
 
-        NEC = self.NEC(deltaTime)
-        CE = self.CE(deltaTime)
+        NEC = self.NEC(deltaTime, energyMultipliers)
+        CE = self.CE(deltaTime, energyMultipliers)
 
         if CE <= 0:
             raise ValueError("CE must be greater than zero to calculate PUE")
 
         return 1 + (NEC / CE)
 
-    def GHG(self, deltaTime):
+    def GHG(self, deltaTime, energyMultipliers=None):
 
-        NEC = self.NEC(deltaTime)
+        NEC = self.NEC(deltaTime, energyMultipliers)
+        CE = self.CE(deltaTime, energyMultipliers)
 
-        return (NEC/1000) * self.emissionFactor
+        return ((NEC + CE) / 1000) * self.emissionFactor
 
-    def wCool(self, deltaTime):
-        CE = self.CE(deltaTime)
+    def wCool(self, deltaTime, energyMultipliers=None):
 
-        return self.coolingWaterFactor * CE
+        CE = self.CE(deltaTime, energyMultipliers)
+        hours = deltaTime / 3600
 
-    def WCI(self, deltaTime):
+        return self.coolingWaterFactor * (CE / hours)
+
+    def WCI(self, deltaTime, energyMultipliers=None):
 
         wFab = self.wFab()
-        coolingWater = self.wCool(deltaTime)
+        coolingWater = self.wCool(deltaTime, energyMultipliers)
 
         return wFab + coolingWater
 
@@ -231,23 +195,16 @@ class System:
 
         return totalTraffic
 
-    # def calculateTotalPeakTraffic(self, transmissionWindow, simultaneityFactor=1.0):
-    #
-    #     if transmissionWindow <= 0:
-    #         raise ValueError("Transmission window must be positive")
-    #
-    #     if simultaneityFactor < 0 or simultaneityFactor > 1:
-    #         raise ValueError("Simultaneity factor must be between 0 and 1")
-    #
-    #     totalPeakTraffic = 0
-    #
-    #     for module in self.modules.values():
-    #         totalPeakTraffic += module.calculateModulePeakTraffic(
-    #             transmissionWindow,
-    #             simultaneityFactor
-    #         )
-    #
-    #     return totalPeakTraffic
+    def SharedTraffic(self):
+
+        sharedTraffic = 0
+
+        for module in self.modules.values():
+
+            if module.usesSharedNetwork():
+                sharedTraffic += (module.traffic())
+
+        return sharedTraffic
 
     def generatedData(self, deltaTime):
 
@@ -261,19 +218,22 @@ class System:
 
         return totalData
 
-
     def NetPC(self):
 
-        totalCapacity = 0
+        capacities = []
 
         for module in self.modules.values():
-            totalCapacity += module.NetPC()
+            if module.NetPC() != 0:
+                capacities.append(module.NetPC())
 
         for sharedDevice in self.sharedDevices.values():
             if sharedDevice.deviceType.category == "net":
-                totalCapacity += sharedDevice.NetPC()
+                capacities.append(sharedDevice.NetPC())
 
-        return totalCapacity
+        if len(capacities) == 0:
+            return 0
+        else:
+            return min(capacities)
 
     def StoPC(self):
 
@@ -314,10 +274,7 @@ class System:
 
         return totalCapacity
 
-    def MemUC(self):#, bufferTime=1):
-
-        # if bufferTime < 0:
-        #     raise ValueError("Buffer time cannot be negative")
+    def MemUC(self):
 
         totalMemoryUsage = 0
 
@@ -325,17 +282,11 @@ class System:
 
         for module in self.modules.values():
             moduleTraffic = module.traffic()
-            totalMemoryUsage += module.MemUC(
-                moduleTraffic#,
-                #bufferTime
-            )
+            totalMemoryUsage += module.MemUC(moduleTraffic)
 
         for sharedDevice in self.sharedDevices.values():
             if sharedDevice.deviceType.category in {"net", "sys"}:
-                totalMemoryUsage += sharedDevice.MemUC(
-                    totalSystemTraffic#,
-#                    bufferTime
-                )
+                totalMemoryUsage += sharedDevice.MemUC(totalSystemTraffic)
 
         return totalMemoryUsage
 
@@ -355,39 +306,77 @@ class System:
 
         return totalCPUUsage
 
+
     def ICUNet(self):
 
-        UCnet = self.TotalTraffic()*8
-        PCnet = self.NetPC()
+        icus = []
 
-        if PCnet <= 0:
-            if UCnet > 0:
-                raise ValueError("Network capacity is zero but network traffic exists")
+        # ======================================================
+        # Dedicated/local infrastructures
+        # ======================================================
+
+        for module in self.modules.values():
+
+            if module.usesDedicatedNetwork():
+                moduleICU = module.ICUNet()
+                icus.append(moduleICU)
+
+        # ======================================================
+        # Shared infrastructure
+        # ======================================================
+
+        sharedTraffic = self.SharedTraffic()
+        if sharedTraffic > 0:
+            sharedICU = self.SharedICUNet()
+            icus.append(sharedICU)
+
+        # ======================================================
+        # No network traffic
+        # ======================================================
+
+        if not icus:
             return 0
 
-        return UCnet / PCnet
+        # ======================================================
+        # System ICUNet is the worst network utilization
+        # ======================================================
 
-    # def calculateICUNetPeak(self, transmissionWindow, simultaneityFactor=1.0):
-    #     """
-    #     Peak network ICU.
-    #
-    #     Unit:
-    #         dimensionless
-    #     """
-    #
-    #     UCnetPeak = self.calculateTotalPeakTraffic(
-    #         transmissionWindow,
-    #         simultaneityFactor
-    #     )
-    #
-    #     PCnet = self.calculateProvidedNetworkCapacity()
-    #
-    #     if PCnet <= 0:
-    #         if UCnetPeak > 0:
-    #             raise ValueError("Network capacity is zero but peak traffic exists")
-    #         return 0
-    #
-    #     return UCnetPeak / PCnet
+        return max(icus)
+
+    def SharedICUNet(self):
+
+        sharedTraffic = self.SharedTraffic() * 8
+        icus = []
+
+        for sharedDevice in self.sharedDevices.values():
+
+            if sharedDevice.deviceType.category != "net":
+                continue
+
+            capacity = sharedDevice.deviceType.provCapNet
+
+            if capacity <= 0:
+                continue
+
+            trafficThroughDevice = sharedTraffic * sharedDevice.trafficShare
+
+            icu = trafficThroughDevice / capacity
+
+            icus.append(icu)
+
+        # ------------------------------------------------------
+        # No shared network devices
+        # ------------------------------------------------------
+
+        if not icus:
+
+            if sharedTraffic == 0:
+                return 0
+
+            raise ValueError("There is traffic assigned to the shared network "
+                             "but no shared network devices exist.")
+
+        return max(icus)
 
     def ICUSto(self):
 
@@ -395,21 +384,23 @@ class System:
 
         if PCstor <= 0:
             if self.usedStorage > 0:
-                raise ValueError("Storage capacity is zero but used storage exists")
+                raise ValueError("Storage capacity is zero")
             return 0
 
         return self.usedStorage / PCstor
 
-    def ICUMem(self):#, bufferTime=1):
+    def ICUMem(self):
 
-#        UCmem = self.calculateMemoryUsage(bufferTime)
         UCmem = self.MemUC()
         PCmem = self.MemPC()
 
+        if UCmem > PCmem:
+            raise ValueError("Invalid configuration, UCmem can not be higher than PCmem")
+
         if PCmem <= 0:
-            if UCmem > 0:
-                raise ValueError("Memory capacity is zero but memory workload exists")
-            return 0
+            if UCmem == 0:
+                return 0
+            raise ValueError("PC mem = 0")
 
         return UCmem / PCmem
 
@@ -417,11 +408,13 @@ class System:
         UCcpu = self.CpuUC()
         PCcpu = self.CpuPC()
 
-        if PCcpu <= 0:
-            if UCcpu > 0:
-                raise ValueError("CPU capacity is zero but CPU workload exists")
-            return 0
+        if UCcpu > PCcpu:
+            raise ValueError("Invalid configuration, UCcpu can not be higher than PCcpu")
 
+        if PCcpu <= 0:
+            if UCcpu == 0:
+                return 0
+            raise ValueError("PC cpu = 0")
         return UCcpu / PCcpu
 
     def StoAC(self):
@@ -437,24 +430,21 @@ class System:
         if deltaTime < 0:
             raise ValueError("Delta time cannot be negative")
 
-        generatedData = self.generatedData(deltaTime)*0.05
+        generatedData = self.generatedData(deltaTime) * 0.05
+        #generatedData = self.generatedData(deltaTime) * 0
         projectedStorage = self.usedStorage + generatedData
         AC = self.StoAC()
 
         if generatedData > AC:
-            raise ValueError(
-               f"Storage capacity exceeded. "
-               f"Current used storage: {self.usedStorage}, "
-               f"Generated data: {generatedData}, "
-               f"Projected storage: {projectedStorage}, "
-               f"Available capacity: {AC}"
-            )
-            #self.usedStorage = 0
+            raise ValueError(f"Storage capacity exceeded. "
+                             f"Current used storage: {self.usedStorage}, "
+                             f"Generated data: {generatedData}, "
+                             f"Projected storage: {projectedStorage}, "
+                             f"Available capacity: {AC}")
 
         self.usedStorage += generatedData
 
         return self.usedStorage
-
 
     def EW(self):
 
@@ -486,6 +476,10 @@ class System:
 
         return numerator / denominator
 
+    # ========================================
+    # Bounds
+    # ========================================
+
     def calculateNECBound(self, deltaTime, useMax):
 
         totalNEC = 0
@@ -496,15 +490,9 @@ class System:
         for sharedDevice in self.sharedDevices.values():
             if sharedDevice.deviceType.category == "net":
                 if useMax:
-                    totalNEC += (
-                        sharedDevice.quantity
-                        * sharedDevice.deviceType.energyMax*(deltaTime/3600)
-                    )
+                    totalNEC += (sharedDevice.quantity * sharedDevice.deviceType.energyMax * (deltaTime / 3600))
                 else:
-                    totalNEC += (
-                        sharedDevice.quantity
-                        * sharedDevice.deviceType.energyMin*(deltaTime/3600)
-                    )
+                    totalNEC += (sharedDevice.quantity * sharedDevice.deviceType.energyMin * (deltaTime / 3600))
 
         return totalNEC
 
@@ -518,15 +506,9 @@ class System:
         for sharedDevice in self.sharedDevices.values():
             if sharedDevice.deviceType.category == "sys":
                 if useMax:
-                    totalCE += (
-                        sharedDevice.quantity
-                        * sharedDevice.deviceType.energyMax*(deltaTime/3600)
-                    )
+                    totalCE += (sharedDevice.quantity * sharedDevice.deviceType.energyMax * (deltaTime / 3600))
                 else:
-                    totalCE += (
-                        sharedDevice.quantity
-                        * sharedDevice.deviceType.energyMin*(deltaTime/3600)
-                    )
+                    totalCE += (sharedDevice.quantity * sharedDevice.deviceType.energyMin * (deltaTime / 3600))
 
         return totalCE
 
@@ -543,15 +525,11 @@ class System:
             else:
                 lifespan = sharedDevice.deviceType.lifespanMax
 
-            totalEW += (
-                sharedDevice.quantity
-                * sharedDevice.deviceType.weight
-                / lifespan
-            )
+            totalEW += (sharedDevice.quantity * sharedDevice.deviceType.weight / lifespan)
 
         return totalEW
 
-    def calculateWCIBound(self, useMax):
+    def calculateWCIBound(self, deltaTime, useMax):
         wFab = self.wFab()
 
         if useMax:
@@ -559,7 +537,9 @@ class System:
         else:
             CE = self.CEmin
 
-        return wFab + (self.coolingWaterFactor * CE)
+        hours = deltaTime / 3600
+
+        return wFab + (self.coolingWaterFactor * CE / hours)
 
     def updateMetricBounds(self, deltaTime):
 
@@ -575,13 +555,13 @@ class System:
         if self.CEmax <= 0:
             raise ValueError("CEmax must be greater than zero")
 
-        self.GHGmin = self.NECmin/1000 * self.emissionFactor
-        self.GHGmax = self.NECmax/1000 * self.emissionFactor
+        self.GHGmin = (self.NECmin+self.CEmin) / 1000 * self.emissionFactor
+        self.GHGmax = (self.NECmax+self.CEmax) / 1000 * self.emissionFactor
 
         self.PUEmax = 1 + (self.NECmax / self.CEmin)
 
-        self.WCImin = self.calculateWCIBound(useMax=False)
-        self.WCImax = self.calculateWCIBound(useMax=True)
+        self.WCImin = self.calculateWCIBound(deltaTime, useMax=False)
+        self.WCImax = self.calculateWCIBound(deltaTime, useMax=True)
 
         self.EWmin = self.calculateEWBound(useMax=False)
         self.EWmax = self.calculateEWBound(useMax=True)
@@ -606,6 +586,10 @@ class System:
 
         if self.PUEmax <= 1:
             raise ValueError("Invalid PUE max")
+
+    # ========================================
+    # Normalization
+    # ========================================
 
     def normalize(self, value, minValue, maxValue):
 
@@ -633,18 +617,16 @@ class System:
 
     def normalizeICU(self, ICU):
 
-        return math.exp(
-            -((ICU - self.mu) ** 2) / (2 * (self.sigma ** 2))
-        )
+        return math.exp(-((ICU - self.mu) ** 2) / (2 * (self.sigma ** 2)))
 
-    def calculateNormalizedState(self, deltaTime):
+    def calculateNormalizedState(self, deltaTime, energyMultipliers=None):
         self.updateMetricBounds(deltaTime)
         self.validateMetricBounds()
 
-        WCI = self.WCI(deltaTime)
-        NEC = self.NEC(deltaTime)
-        PUE = self.PUE(deltaTime)
-        GHG = self.GHG(deltaTime)
+        WCI = self.WCI(deltaTime, energyMultipliers)
+        NEC = self.NEC(deltaTime, energyMultipliers)
+        PUE = self.PUE(deltaTime, energyMultipliers)
+        GHG = self.GHG(deltaTime, energyMultipliers)
         EW = self.EW()
         EDE = self.EDE()
 
@@ -653,18 +635,29 @@ class System:
         ICUsto = self.ICUSto()
         ICUnet = self.ICUNet()
 
-        return {
-            "WCI": self.normalize(WCI, self.WCImin, self.WCImax),
-            "NEC": self.normalize(NEC, self.NECmin, self.NECmax),
-            "PUE": self.normalizePUE(PUE),
-            "GHG": self.normalize(GHG, self.GHGmin, self.GHGmax),
-            "EW": self.normalize(EW, self.EWmin, self.EWmax),
-            "EDE": EDE,
-            "ICU_cpu": self.normalizeICU(ICUcpu),
-            "ICU_mem": self.normalizeICU(ICUmem),
-            "ICU_stor": self.normalizeICU(ICUsto),
-            "ICU_net": self.normalizeICU(ICUnet)
-        }
+        return {"WCI": self.normalize(WCI, self.WCImin, self.WCImax),
+            "NEC": self.normalize(NEC, self.NECmin, self.NECmax), "PUE": self.normalizePUE(PUE),
+            "GHG": self.normalize(GHG, self.GHGmin, self.GHGmax), "EW": self.normalize(EW, self.EWmin, self.EWmax),
+            "EDE": EDE, "ICU_cpu": self.normalizeICU(ICUcpu), "ICU_mem": self.normalizeICU(ICUmem),
+            "ICU_stor": self.normalizeICU(ICUsto), "ICU_net": self.normalizeICU(ICUnet)}
+
+    def normalizeRawState(self, rawState, deltaTime):
+
+        self.updateMetricBounds(deltaTime)
+
+        self.validateMetricBounds()
+
+        return {"WCI": self.normalize(rawState["WCI"], self.WCImin, self.WCImax),
+                "NEC": self.normalize(rawState["NEC"], self.NECmin, self.NECmax),
+                "PUE": self.normalizePUE(rawState["PUE"]),
+                "GHG": self.normalize(rawState["GHG"], self.GHGmin, self.GHGmax),
+                "EW": self.normalize(rawState["EW"], self.EWmin, self.EWmax), "EDE": rawState["EDE"],
+                "ICU_cpu": self.normalizeICU(rawState["ICU_cpu"]), "ICU_mem": self.normalizeICU(rawState["ICU_mem"]),
+                "ICU_stor": self.normalizeICU(rawState["ICU_stor"]), "ICU_net": self.normalizeICU(rawState["ICU_net"])}
+
+    # ========================================
+    # GSI
+    # ========================================
 
     def calculateGSI(self, state):
         GSI = 0
@@ -675,9 +668,21 @@ class System:
         return GSI
 
     # ==========================================================
-    # Dynamics
+    # Control
     # ==========================================================
 
+    def allDevicesOperationalState(self, operationalState):
+        for module in self.modules.values():
+            module.setAllDevStates(operationalState)
+            module.setAllNetStates(operationalState)
+            module.setAllSysStates(operationalState)
+
+        for sharedDevice in self.sharedDevices.values():
+            sharedDevice.setOperationalState(operationalState)
+
+    # ==========================================================
+    # Dynamics
+    # ==========================================================
     def updateRemainingLifetime(self, deltaTime):
         if deltaTime < 0:
             raise ValueError("Delta time cannot be negative")
@@ -701,75 +706,35 @@ class System:
 
         return state, GSI
 
-    def calculateRawState(self, deltaTime):
+    def stepWithEnergyDisturbance(self, deltaTime, energyMultipliers):
 
-        rawState = {
-            "WCI": self.WCI(deltaTime),
-            "NEC": self.NEC(deltaTime),
-            "CE": self.CE(deltaTime),
-            "PUE": self.PUE(deltaTime),
-            "GHG": self.GHG(deltaTime),
-            "EW": self.EW(),
-            "EDE": self.EDE(),
+        if deltaTime < 0:
+            raise ValueError("Delta time cannot be negative")
+        if energyMultipliers is None:
+            raise ValueError("energyMultipliers cannot be None")
 
-            "traffic_bps": self.TotalTraffic()*8,
-            "available net": self.NetPC(),
+        self.updateUsedStorage(deltaTime)
+        self.updateRemainingLifetime(deltaTime)
+
+        state = self.calculateNormalizedState(deltaTime=deltaTime, energyMultipliers=energyMultipliers)
+        GSI = self.calculateGSI(state)
+
+        return state, GSI
+
+    def calculateRawState(self, deltaTime, energyMultipliers=None):
+
+        rawState = {"WCI": self.WCI(deltaTime, energyMultipliers), "NEC": self.NEC(deltaTime, energyMultipliers),
+            "CE": self.CE(deltaTime, energyMultipliers), "PUE": self.PUE(deltaTime, energyMultipliers),
+            "GHG": self.GHG(deltaTime, energyMultipliers), "EW": self.EW(), "EDE": self.EDE(),
+
+            # "available net": self.NetPC(),
+            "traffic_bps": self.TotalTraffic() * 8, "shared_traffic_bps": self.SharedTraffic() * 8,
             "ICU_net": self.ICUNet(),
 
-            "used_storage": self.usedStorage,
-            "available_storage": self.StoAC(),
-            "ICU_stor": self.ICUSto(),
+            "used_storage": self.usedStorage, "available_storage": self.StoAC(), "ICU_stor": self.ICUSto(),
 
-            "memory_usage": self.MemUC(),
-            "memory_capacity": self.MemPC(),
-            "ICU_mem": self.ICUMem(),
+            "memory_usage": self.MemUC(), "memory_capacity": self.MemPC(), "ICU_mem": self.ICUMem(),
 
-            "cpu_usage": self.CpuUC(),
-            "cpu_capacity": self.CpuPC(),
-            "ICU_cpu": self.ICUCpu()
-        }
-
-            #
-            # rawState["ICU_net_peak"] = self.calculateICUNetPeak(
-            #     transmissionWindow,
-            #     simultaneityFactor
-            # )
+            "cpu_usage": self.CpuUC(), "cpu_capacity": self.CpuPC(), "ICU_cpu": self.ICUCpu()}
 
         return rawState
-
-    # ==========================================================
-    # Summary
-    # ==========================================================
-
-    def printSummary(self):
-        print("=== SYSTEM SUMMARY ===")
-       # print("Number of modules:", len(self.modules))
-       # print("Number of shared devices:", len(self.sharedDevices))
-       # print("Used storage:", self.usedStorage)
-
-       # print()
-        print("Metric bounds:")
-        print("WCImin:", self.WCImin)
-        print("WCImax:", self.WCImax)
-        print("NECmin:", self.NECmin)
-        print("NECmax:", self.NECmax)
-        print("CEmin:", self.CEmin)
-        print("CEmax:", self.CEmax)
-        print("PUEmax:", self.PUEmax)
-        print("GHGmin:", self.GHGmin)
-        print("GHGmax:", self.GHGmax)
-        print("EWmin:", self.EWmin)
-        print("EWmax:", self.EWmax)
-
-       # print()
-       # print("Modules:")
-       # for module in self.modules.values():
-       #     module.printSummary()
-
-       # print()
-       # print("Shared devices:")
-       # for sharedDeviceId, sharedDevice in self.sharedDevices.items():
-       #     print("SharedDevice ID:", sharedDeviceId)
-       #     sharedDevice.printSummary()
-
-        print("================================")
